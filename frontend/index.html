@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InsureFlow AI — Agentic Insurance Requirements Analysis</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">IF</div>
+        <div>
+          <div class="brand-title">InsureFlow AI</div>
+          <div class="brand-sub">Requirements Intelligence</div>
+        </div>
+      </div>
+      <nav class="nav-menu" aria-label="Main navigation">
+        <button class="nav-item active" data-section="dashboard">Dashboard</button>
+        <button class="nav-item nav-item-featured" data-section="qa">Grounded Q&amp;A</button>
+        <button class="nav-item" data-section="documents">Documents</button>
+        <button class="nav-item" data-section="analysis">AI Analysis</button>
+        <button class="nav-item" data-section="reviews">Recommendation Review</button>
+        <button class="nav-item" data-section="reports">Reports &amp; Audit</button>
+        <div class="nav-divider">Knowledge Base &amp; Governance</div>
+        <button class="nav-item" data-section="sources">Knowledge Sources</button>
+        <button class="nav-item" data-section="library">Document Library</button>
+        <button class="nav-item" data-section="knowledge">Extracted Knowledge</button>
+        <button class="nav-item" data-section="evaluation">Evaluation Dashboard</button>
+        <button class="nav-item" data-section="quality">Data Quality</button>
+      </nav>
+      <div class="sidebar-footer">
+        <div id="health-indicator" class="health-pill health-unknown">Checking system...</div>
+        <a href="/docs" target="_blank" rel="noopener noreferrer" class="swagger-link">API Docs (Swagger)</a>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="top-bar">
+        <div>
+          <h1 id="page-title">Dashboard</h1>
+          <p id="page-subtitle" class="subtitle">Enterprise LangGraph &amp; RAG Insurance Requirements Workspace</p>
+        </div>
+        <div class="top-actions">
+          <button type="button" id="quick-open-qa-btn" class="btn btn-primary" onclick="switchSection('qa')">Ask Grounded Q&amp;A</button>
+          <button type="button" id="refresh-all-btn" class="btn btn-secondary">Refresh Data</button>
+        </div>
+      </header>
+
+      <div id="ai-warning-banner" class="alert alert-warning hidden"></div>
+      <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+      <!-- SECTION 1: DASHBOARD -->
+      <section id="section-dashboard" class="page-section active">
+        <div class="card hero-banner">
+          <div>
+            <h2>Evidence-Grounded Insurance Requirements Intelligence</h2>
+            <p>Query policy wordings, IRDAI regulations, and CIS documents with deterministic claim verification, precedence detection, and full audit provenance.</p>
+          </div>
+          <div class="hero-actions">
+            <button type="button" class="btn btn-primary" onclick="switchSection('qa')">Launch Grounded Q&amp;A</button>
+            <button type="button" class="btn btn-ghost-light" onclick="switchSection('documents')">Upload PDF</button>
+            <button type="button" class="btn btn-ghost-light" onclick="switchSection('evaluation')">Benchmarks</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="card kpi-card kpi-blue">
+            <span class="kpi-label">Total Documents</span>
+            <strong id="kpi-documents" class="kpi-value">0</strong>
+            <span class="kpi-sub">Uploaded specification PDFs</span>
+          </div>
+          <div class="card kpi-card kpi-emerald">
+            <span class="kpi-label">Requirements Extracted</span>
+            <strong id="kpi-requirements" class="kpi-value">0</strong>
+            <span class="kpi-sub">Structured clause inventory</span>
+          </div>
+          <div class="card kpi-card kpi-amber">
+            <span class="kpi-label">Pending Approvals</span>
+            <strong id="kpi-pending" class="kpi-value">0</strong>
+            <span class="kpi-sub">Human-in-the-loop review queue</span>
+          </div>
+          <div class="card kpi-card kpi-slate">
+            <span class="kpi-label">Completed Workflows</span>
+            <strong id="kpi-completed" class="kpi-value">0</strong>
+            <span class="kpi-sub">Audited LangGraph runs</span>
+          </div>
+        </div>
+
+        <div class="grid-two">
+          <div class="card">
+            <div class="card-header">
+              <h2>Document &amp; Knowledge Status</h2>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="switchSection('library')">Open Library</button>
+            </div>
+            <div id="dashboard-docs-snapshot" class="cards-stack">
+              <p class="muted">Loading document status...</p>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h2>Verification &amp; Retrieval Readiness</h2>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="switchSection('quality')">Data Quality</button>
+            </div>
+            <div id="dashboard-kb-snapshot" class="cards-stack">
+              <p class="muted">Loading knowledge base status...</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Recent Activity</h2>
+            <span class="muted">Live SQLite audit log</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Event</th>
+                  <th>Entity</th>
+                  <th>Actor</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="dashboard-activity-body">
+                <tr><td colspan="5" class="empty-cell">No activity recorded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2: DOCUMENTS -->
+      <section id="section-documents" class="page-section">
+        <div class="card card-accent-top">
+          <div class="card-header">
+            <h2>Upload Requirement PDF</h2>
+            <span class="muted">PDF up to 20 MB &middot; SHA-256 deduplication &middot; PyMuPDF text validation</span>
+          </div>
+          <div id="upload-dropzone" class="dropzone-wrap">
+            <form id="upload-form" class="upload-row">
+              <div class="field-group" style="flex:1;">
+                <label for="pdf-file-input">Select or drop an insurance specification PDF</label>
+                <input type="file" id="pdf-file-input" accept=".pdf,application/pdf" required />
+              </div>
+              <button type="submit" class="btn btn-primary btn-lg" id="upload-submit-btn">Upload PDF</button>
+            </form>
+            <div id="upload-file-preview" class="dropzone-hint">Ready for PDF upload. Uploaded documents can be indexed into ChromaDB and analyzed via LangGraph.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Uploaded Documents</h2>
+            <span id="documents-count-badge" class="badge badge-neutral">0 documents</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Filename</th>
+                  <th>Pages</th>
+                  <th>Size</th>
+                  <th>Status</th>
+                  <th>Chunks</th>
+                  <th>Metadata</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="documents-table-body">
+                <tr><td colspan="7" class="empty-cell">No documents uploaded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 3: AI ANALYSIS -->
+      <section id="section-analysis" class="page-section">
+        <div class="card">
+          <div class="card-header">
+            <h2>Run LangGraph Requirement Analysis</h2>
+          </div>
+          <div class="controls-row">
+            <div class="field-group">
+              <label for="analysis-doc-select">Document</label>
+              <select id="analysis-doc-select">
+                <option value="">-- Select a document --</option>
+              </select>
+            </div>
+            <div class="field-group field-small">
+              <label for="analysis-topk-input">RAG Top-K</label>
+              <input type="number" id="analysis-topk-input" value="5" min="1" max="20" />
+            </div>
+            <button id="run-analysis-btn" class="btn btn-primary">Start AI Analysis</button>
+            <div class="field-group">
+              <label for="analysis-history-select">Load Existing Analysis</label>
+              <select id="analysis-history-select">
+                <option value="">-- Select past run --</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-two">
+          <div class="card">
+            <div class="card-header">
+              <h2>Workflow Progress</h2>
+              <span id="analysis-status-badge" class="badge badge-neutral">Not started</span>
+            </div>
+            <div id="workflow-log-list" class="timeline-list">
+              <p class="muted">Run or select an analysis to inspect LangGraph node execution.</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Semantic Evidence Search (RAG)</h2>
+            </div>
+            <div class="search-row">
+              <input type="text" id="rag-search-input" placeholder="Search document chunks (e.g., waiting period, deductible)..." />
+              <button id="rag-search-btn" class="btn btn-secondary">Search</button>
+            </div>
+            <div id="rag-results-list" class="evidence-list">
+              <p class="muted">Select a document and query ChromaDB chunks.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Validation Gaps &amp; Missing Information</h2>
+          </div>
+          <div id="missing-info-container">
+            <p class="muted">No missing information or conflicts reported.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Extracted Requirements</h2>
+            <span id="req-count-badge" class="badge badge-neutral">0 requirements</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Category</th>
+                  <th>Priority</th>
+                  <th>Page</th>
+                  <th>Status</th>
+                  <th>Description &amp; Supporting Evidence</th>
+                </tr>
+              </thead>
+              <tbody id="requirements-table-body">
+                <tr><td colspan="6" class="empty-cell">No requirements loaded.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: RECOMMENDATION REVIEW -->
+      <section id="section-reviews" class="page-section">
+        <div class="card">
+          <div class="card-header">
+            <h2>Human-in-the-Loop Recommendation Review</h2>
+            <div class="controls-inline">
+              <label for="reviewer-name-input">Reviewer:</label>
+              <input type="text" id="reviewer-name-input" value="Lead Insurance Analyst" />
+              <select id="review-filter-select">
+                <option value="">All Statuses</option>
+                <option value="pending" selected>Pending Only</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </div>
+          </div>
+          <div id="recommendations-list" class="cards-stack">
+            <p class="muted">No recommendations available yet.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 5: REPORTS & AUDIT -->
+      <section id="section-reports" class="page-section">
+        <div class="card">
+          <div class="card-header">
+            <h2>Final Analysis Report</h2>
+            <div class="controls-inline">
+              <select id="report-analysis-select">
+                <option value="">-- Select analysis --</option>
+              </select>
+              <button id="load-report-btn" class="btn btn-primary">Load Report</button>
+            </div>
+          </div>
+          <div id="report-summary-grid" class="kpi-grid hidden"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Generated QA Test Cases</h2>
+            <select id="testcase-filter-select">
+              <option value="">All Scenarios</option>
+              <option value="valid_input">Valid Input</option>
+              <option value="invalid_input">Invalid Input</option>
+              <option value="boundary_condition">Boundary Condition</option>
+              <option value="missing_information">Missing Information</option>
+              <option value="conflicting_rules">Conflicting Rules</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Test ID</th>
+                  <th>Req ID</th>
+                  <th>Scenario</th>
+                  <th>Priority</th>
+                  <th>Description</th>
+                  <th>Input / Expected Output</th>
+                </tr>
+              </thead>
+              <tbody id="testcases-table-body">
+                <tr><td colspan="6" class="empty-cell">Select an analysis to view test cases.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid-two">
+          <div class="card">
+            <div class="card-header">
+              <h2>Unresolved Requirements</h2>
+            </div>
+            <div id="unresolved-reqs-list">
+              <p class="muted">No unresolved requirements.</p>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h2>Approval &amp; Audit History</h2>
+            </div>
+            <div id="report-approval-history">
+              <p class="muted">No approval events recorded.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 6: KNOWLEDGE SOURCES -->
+      <section id="section-sources" class="page-section">
+        <div class="grid-two">
+          <div class="card">
+            <div class="card-header">
+              <h2>Register Official Source</h2>
+              <span class="muted">Domain allowlist &amp; SSRF enforced</span>
+            </div>
+            <form id="register-source-form" class="cards-stack">
+              <div class="controls-row">
+                <div class="field-group">
+                  <label for="src-name-input">Source Name</label>
+                  <input type="text" id="src-name-input" placeholder="e.g., IRDAI Regulations Portal" required />
+                </div>
+                <div class="field-group">
+                  <label for="src-url-input">Official URL</label>
+                  <input type="text" id="src-url-input" placeholder="https://..." required />
+                </div>
+              </div>
+              <div class="controls-row">
+                <div class="field-group field-small">
+                  <label for="src-type-select">Category</label>
+                  <select id="src-type-select">
+                    <option value="regulatory">regulatory</option>
+                    <option value="insurer_policy">insurer_policy</option>
+                    <option value="industry_statistics">industry_statistics</option>
+                  </select>
+                </div>
+                <div class="field-group field-small">
+                  <label for="src-jurisdiction-input">Jurisdiction</label>
+                  <input type="text" id="src-jurisdiction-input" value="India" />
+                </div>
+                <div class="field-group">
+                  <label for="src-insurer-input">Insurer / Authority</label>
+                  <input type="text" id="src-insurer-input" placeholder="e.g., HDFC ERGO General Insurance" />
+                </div>
+                <button type="submit" class="btn btn-primary">Add Source</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Manual Official PDF Import</h2>
+              <span class="muted">When automated discovery needs a direct PDF link</span>
+            </div>
+            <form id="manual-import-form" class="cards-stack">
+              <div class="controls-row">
+                <div class="field-group">
+                  <label for="manual-source-select">Parent Source</label>
+                  <select id="manual-source-select" required></select>
+                </div>
+                <div class="field-group">
+                  <label for="manual-url-input">Direct PDF URL</label>
+                  <input type="text" id="manual-url-input" placeholder="https://.../policy.pdf" required />
+                </div>
+              </div>
+              <div class="controls-row">
+                <div class="field-group">
+                  <label for="manual-title-input">Document Title (optional)</label>
+                  <input type="text" id="manual-title-input" placeholder="Optional override title" />
+                </div>
+                <button type="submit" class="btn btn-secondary">Import Official PDF</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Registered Official Insurance Sources</h2>
+            <span id="sources-count-badge" class="badge badge-neutral">0 sources</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Source</th>
+                  <th>Category</th>
+                  <th>Jurisdiction</th>
+                  <th>Status</th>
+                  <th>Last Checked</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="sources-table-body">
+                <tr><td colspan="6" class="empty-cell">Loading registered sources...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 7: DOCUMENT LIBRARY -->
+      <section id="section-library" class="page-section">
+        <div class="card">
+          <div class="card-header">
+            <h2>Knowledge Base Document Library</h2>
+            <div class="controls-inline">
+              <input type="text" id="lib-search-input" placeholder="Search title, product, filename..." />
+              <select id="lib-origin-filter">
+                <option value="">All Origins</option>
+                <option value="real_official">Real Official Only</option>
+                <option value="synthetic">Synthetic Only</option>
+              </select>
+              <select id="lib-type-filter">
+                <option value="">All Document Types</option>
+                <option value="Regulatory legislation">Regulatory legislation</option>
+                <option value="IRDAI regulations">IRDAI regulations</option>
+                <option value="IRDAI circulars">IRDAI circulars</option>
+                <option value="Insurance policy wordings">Insurance policy wordings</option>
+                <option value="Customer Information Sheets">Customer Information Sheets</option>
+                <option value="Product brochures">Product brochures</option>
+                <option value="Industry statistics">Industry statistics</option>
+              </select>
+              <button id="lib-filter-btn" class="btn btn-secondary btn-sm">Filter</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Document &amp; Origin</th>
+                  <th>Classification</th>
+                  <th>Insurer / Product</th>
+                  <th>Version / Dates</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="library-table-body">
+                <tr><td colspan="6" class="empty-cell">No knowledge documents acquired yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Metadata-Filtered Knowledge RAG Search</h2>
+          </div>
+          <div class="controls-row">
+            <div class="field-group" style="flex:1;">
+              <label for="krag-query-input">Query</label>
+              <input type="text" id="krag-query-input" placeholder="e.g., free-look period, waiting period, exclusions..." />
+            </div>
+            <div class="field-group field-small">
+              <label for="krag-jurisdiction-input">Jurisdiction</label>
+              <input type="text" id="krag-jurisdiction-input" value="India" />
+            </div>
+            <div class="field-group">
+              <label for="krag-exclude-synthetic">Synthetic Filter</label>
+              <select id="krag-exclude-synthetic">
+                <option value="false">Include All Origins</option>
+                <option value="true">Real Official Only (Exclude Synthetic)</option>
+              </select>
+            </div>
+            <button id="krag-search-btn" class="btn btn-primary">Search Knowledge RAG</button>
+          </div>
+          <div id="krag-results-list" class="evidence-list" style="margin-top:12px;">
+            <p class="muted">Run a metadata-filtered search across ChromaDB namespaces.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 8: EXTRACTED KNOWLEDGE -->
+      <section id="section-knowledge" class="page-section">
+        <div class="card">
+          <div class="card-header">
+            <h2>Extracted Insurance Knowledge &amp; Human Verification</h2>
+            <div class="controls-inline">
+              <select id="knowledge-kind-select">
+                <option value="requirements">Requirements</option>
+                <option value="coverage">Coverages</option>
+                <option value="exclusions">Exclusions</option>
+                <option value="regulations">Regulatory Obligations</option>
+                <option value="conflicts">Detected Conflicts</option>
+              </select>
+              <select id="knowledge-origin-select">
+                <option value="">All Origins</option>
+                <option value="real_official">Real Official</option>
+                <option value="synthetic">Synthetic</option>
+              </select>
+              <button id="load-knowledge-btn" class="btn btn-secondary btn-sm">Load Records</button>
+            </div>
+          </div>
+          <div id="knowledge-records-container" class="cards-stack">
+            <p class="muted">Select a knowledge category to inspect extracted clauses and verify provenance.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 9: EVALUATION DASHBOARD -->
+      <section id="section-evaluation" class="page-section">
+        <div class="card card-accent-top">
+          <div class="card-header">
+            <div>
+              <h2>Retrieval &amp; Knowledge Evaluation Benchmark (52 Cases)</h2>
+              <span class="muted">Measured live via <code>/api/evaluation/run</code> using hybrid dense + BM25 + RRF retrieval</span>
+            </div>
+            <div class="controls-inline">
+              <button id="seed-synthetic-btn" class="btn btn-secondary">Seed Synthetic Benchmark</button>
+              <button id="run-eval-btn" class="btn btn-primary">Run Evaluation Suite</button>
+            </div>
+          </div>
+          <div id="eval-metrics-grid" class="kpi-grid">
+            <div class="card kpi-card kpi-blue"><span class="kpi-label">Total Eval Cases</span><strong id="eval-total" class="kpi-value">52</strong></div>
+            <div class="card kpi-card kpi-emerald"><span class="kpi-label">Passed / Failed</span><strong id="eval-pass-fail" class="kpi-value">-</strong></div>
+            <div class="card kpi-card kpi-blue"><span class="kpi-label">Precision@K / Recall@K</span><strong id="eval-prec-rec" class="kpi-value">-</strong></div>
+            <div class="card kpi-card kpi-emerald"><span class="kpi-label">Evidence Attribution</span><strong id="eval-attribution" class="kpi-value">-</strong></div>
+            <div class="card kpi-card kpi-amber"><span class="kpi-label">Unsupported Claim Rate</span><strong id="eval-unsupported" class="kpi-value">-</strong></div>
+            <div class="card kpi-card kpi-slate"><span class="kpi-label">Missing / Conflict Detect</span><strong id="eval-missing-conflict" class="kpi-value">-</strong></div>
+          </div>
+          <div id="eval-bars-container" class="metric-bars-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Mock vs. Live Gemini Claim-Level Verification Scope</h2>
+            <span class="badge badge-neutral">32-Case Suite</span>
+          </div>
+          <div class="qa-passages-grid">
+            <div class="timeline-item">
+              <div class="rec-card-header">
+                <strong>Offline Claim Evaluation (Mock LLM)</strong>
+                <span class="badge badge-info">mock_llm</span>
+              </div>
+              <div class="muted">Verified deterministically in CI via <code>.venv/bin/pytest -v backend/tests/test_answer_evaluation.py</code> (32 cases across grounded policy, regulatory, conflicts, missing info, insufficient evidence, and real official unverified docs). Does not evaluate real LLM paraphrasing.</div>
+            </div>
+            <div class="timeline-item">
+              <div class="rec-card-header">
+                <strong>Live Gemini Integration Validation</strong>
+                <span id="eval-live-status-badge" class="badge badge-warning">Requires GEMINI_API_KEY</span>
+              </div>
+              <div class="muted">Validates real Gemini structured JSON generation across 8 scenarios (policy fact, exclusion, version comparison, brochure precedence, insufficient evidence, prompt injection, numeric check, semantic paraphrase) via <code>backend/tests/test_integration_grounded_gemini.py</code> or live queries in Grounded Q&amp;A.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Per-Question Evaluation Results</h2>
+            <select id="eval-category-filter">
+              <option value="">All Categories</option>
+              <option value="Coverage identification">Coverage identification</option>
+              <option value="Exclusion identification">Exclusion identification</option>
+              <option value="Policy eligibility">Policy eligibility</option>
+              <option value="Waiting periods">Waiting periods</option>
+              <option value="Coverage limits">Coverage limits</option>
+              <option value="Missing information">Missing information</option>
+              <option value="Regulatory references">Regulatory references</option>
+              <option value="Conflicting clauses">Conflicting clauses</option>
+              <option value="Document version differences">Document version differences</option>
+              <option value="Evidence retrieval">Evidence retrieval</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Category</th>
+                  <th>Question</th>
+                  <th>Expected Source</th>
+                  <th>Result</th>
+                  <th>Metrics</th>
+                </tr>
+              </thead>
+              <tbody id="eval-results-body">
+                <tr><td colspan="6" class="empty-cell">Run evaluation to inspect test results.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 10: DATA QUALITY DASHBOARD -->
+      <section id="section-quality" class="page-section">
+        <div class="kpi-grid">
+          <div class="card kpi-card"><span class="kpi-label">Real / Synthetic Docs</span><strong id="dq-real-synth" class="kpi-value">0 / 0</strong></div>
+          <div class="card kpi-card"><span class="kpi-label">Duplicate Skips</span><strong id="dq-duplicates" class="kpi-value">0</strong></div>
+          <div class="card kpi-card"><span class="kpi-label">Failed Downloads / Jobs</span><strong id="dq-failed-jobs" class="kpi-value">0</strong></div>
+          <div class="card kpi-card"><span class="kpi-label">Docs Without Dates</span><strong id="dq-missing-dates" class="kpi-value">0</strong></div>
+          <div class="card kpi-card"><span class="kpi-label">Unverified Requirements</span><strong id="dq-unverified" class="kpi-value">0</strong></div>
+          <div class="card kpi-card"><span class="kpi-label">Version / Clause Conflicts</span><strong id="dq-conflicts" class="kpi-value">0</strong></div>
+        </div>
+
+        <div class="grid-two">
+          <div class="card">
+            <div class="card-header"><h2>Documents Missing Verifiable Dates</h2></div>
+            <div id="dq-missing-dates-list"><p class="muted">No documents missing dates.</p></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h2>Failed Acquisition / Extraction Jobs</h2></div>
+            <div id="dq-failed-jobs-list"><p class="muted">No failed jobs.</p></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>Detected Knowledge Conflicts</h2></div>
+          <div id="dq-conflicts-list"><p class="muted">No conflicts detected.</p></div>
+        </div>
+      </section>
+
+      <!-- SECTION 11: GROUNDED Q&A -->
+      <section id="section-qa" class="page-section">
+        <div class="card card-accent-top">
+          <div class="card-header">
+            <div>
+              <h2>Evidence-Grounded Question Answering</h2>
+              <span class="muted">LangGraph Orchestration &middot; Hybrid Dense+BM25+RRF &middot; Independent Claim Verification</span>
+            </div>
+            <span class="badge badge-info">Citation Verified</span>
+          </div>
+          <form id="qa-form" class="cards-stack">
+            <div class="field-group" style="width:100%;">
+              <label for="qa-question-input">Insurance Policy or Regulatory Question</label>
+              <input type="text" id="qa-question-input" class="qa-prompt-input" placeholder="Ask about policy coverage limits, exclusions, waiting periods, version differences, or IRDAI regulations..." required />
+            </div>
+            <div class="qa-chips-row">
+              <span class="muted">Try example:</span>
+              <button type="button" class="qa-chip" data-qa-question="What is the Base Sum Insured and daily ICU sub-limit under Synthetic Health Shield v1.0?" data-qa-origin="synthetic" data-qa-brochures="false">Base Sum Insured (v1.0)</button>
+              <button type="button" class="qa-chip" data-qa-question="Compare the base sum insured and PED waiting period between Synthetic Health Shield v1.0 and v2.0." data-qa-origin="synthetic" data-qa-brochures="false">Compare v1.0 vs v2.0</button>
+              <button type="button" class="qa-chip" data-qa-question="Are dental implant procedures covered under Synthetic Health Shield v1.0 when brochures are included?" data-qa-origin="synthetic" data-qa-brochures="true">Brochure vs Wording Conflict</button>
+              <button type="button" class="qa-chip" data-qa-question="What waiting period applies to new insured persons added to HDFC ERGO Limitless?" data-qa-origin="real_official" data-qa-brochures="false">Real HDFC ERGO Limitless</button>
+              <button type="button" class="qa-chip" data-qa-question="What is the Marine Cargo Hull war-risk deductible?" data-qa-origin="synthetic" data-qa-brochures="false">Insufficient Evidence Test</button>
+            </div>
+            <div class="controls-row">
+              <div class="field-group field-small">
+                <label for="qa-jurisdiction-input">Jurisdiction</label>
+                <input type="text" id="qa-jurisdiction-input" placeholder="e.g. India" />
+              </div>
+              <div class="field-group">
+                <label for="qa-product-input">Product Filter</label>
+                <input type="text" id="qa-product-input" placeholder="Optional product name" />
+              </div>
+              <div class="field-group field-small">
+                <label for="qa-version-input">Version</label>
+                <input type="text" id="qa-version-input" placeholder="e.g. v1.0" />
+              </div>
+              <div class="field-group">
+                <label for="qa-origin-select">Data Origin Scope</label>
+                <select id="qa-origin-select">
+                  <option value="">All Origins</option>
+                  <option value="real_official">Real Official Only</option>
+                  <option value="synthetic">Synthetic Only</option>
+                </select>
+              </div>
+              <div class="field-group field-small">
+                <label for="qa-brochures-select">Brochures</label>
+                <select id="qa-brochures-select">
+                  <option value="false">Exclude</option>
+                  <option value="true">Include</option>
+                </select>
+              </div>
+              <button type="submit" id="qa-submit-btn" class="btn btn-primary btn-lg">Ask Grounded AI</button>
+            </div>
+          </form>
+
+          <div class="qa-lookup-bar" style="margin-top:14px;">
+            <span class="muted">Reload persisted answer:</span>
+            <input type="text" id="qa-lookup-id-input" placeholder="Paste Answer ID (UUID)..." style="min-width:260px; flex:1; max-width:420px;" />
+            <button type="button" id="qa-lookup-btn" class="btn btn-secondary btn-sm">Load Persisted Answer</button>
+          </div>
+        </div>
+
+        <div id="qa-loading-state" class="qa-loading-panel hidden" role="status" aria-live="polite">
+          <div class="qa-spinner"></div>
+          <div>
+            <strong>Verifying retrieved policy passages &amp; claims...</strong>
+            <div class="muted">Running Hybrid RRF retrieval, conflict detection, and independent claim-level provenance validation.</div>
+          </div>
+        </div>
+
+        <div id="qa-error-state" class="alert alert-danger hidden" role="alert"></div>
+
+        <div id="qa-result-card" class="card hidden">
+          <div id="qa-status-banner" class="qa-status-banner">
+            <div>
+              <strong id="qa-status-headline">Grounded Answer</strong>
+              <div id="qa-status-subtext" class="muted"></div>
+            </div>
+            <span id="qa-overall-status-badge"></span>
+          </div>
+
+          <div class="card-header">
+            <div>
+              <h2 id="qa-result-question">Answer</h2>
+              <span id="qa-answer-id-label" class="muted"></span>
+            </div>
+            <span id="qa-claims-count-badge" class="badge badge-neutral"></span>
+          </div>
+
+          <div id="qa-summary-box" class="qa-summary-callout"></div>
+          <div id="qa-insufficient-box" class="hidden" style="margin-top:12px;"></div>
+          <div id="qa-conflicts-box" class="cards-stack" style="margin-top:14px;"></div>
+          <div id="qa-missing-box" class="cards-stack" style="margin-top:12px;"></div>
+          <div style="margin-top:18px;">
+            <h3 style="font-size:15px; margin:0 0 10px; color:var(--navy-900);">Verified Claims &amp; Expandable Evidence Citations</h3>
+            <div id="qa-claims-list" class="cards-stack"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

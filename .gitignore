@@ -1,0 +1,29 @@
+# Environment & Secrets
+.env
+.env.local
+*.key
+*.pem
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Data & runtime storage (keep .gitkeep)
+data/*
+!data/.gitkeep
+sample_data/*.pdf
+
+# OS & IDE files
+.DS_Store
+.vscode/
+.idea/
+*.log

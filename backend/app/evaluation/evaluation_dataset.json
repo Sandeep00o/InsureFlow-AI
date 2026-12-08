@@ -1,0 +1,864 @@
+{
+  "version": "1.0.0",
+  "cases": [
+    {
+      "question_id": "EVAL-001",
+      "category": "Coverage identification",
+      "question": "Does Synthetic Health Shield cover in-patient hospitalization?",
+      "expected_answer": "Yes, up to Base Sum Insured INR 5,00,000 for minimum 24 consecutive hours.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 1 / Section 2.1",
+      "expected_evidence": "In-patient Hospitalization: Covered up to Base Sum Insured of INR 5,00,000",
+      "expected_keywords": [
+        "hospitalization",
+        "24",
+        "5,00,000"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-002",
+      "category": "Coverage identification",
+      "question": "Are day-care procedures covered without 24-hour hospitalization?",
+      "expected_answer": "Yes, 140 listed day-care procedures are covered without 24-hour stay.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 1 / Section 2.4",
+      "expected_evidence": "140 listed day-care procedures covered without 24-hour stay",
+      "expected_keywords": [
+        "140",
+        "day-care",
+        "24-hour"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-003",
+      "category": "Coverage identification",
+      "question": "Is road ambulance covered under Synthetic Health Shield?",
+      "expected_answer": "Yes, reimbursed up to INR 2,500 per hospitalization event.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 1 / Section 2.3",
+      "expected_evidence": "Road Ambulance Cover: Reimbursed up to INR 2,500 per hospitalization event",
+      "expected_keywords": [
+        "ambulance",
+        "2,500"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-004",
+      "category": "Coverage identification",
+      "question": "Is ICU care covered under Synthetic Health Shield v1.0?",
+      "expected_answer": "Yes, ICU charges are covered subject to a 2% daily sub-limit.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 1 / Section 2.2",
+      "expected_evidence": "ICU Charges: Sub-limit capped at 2% of Sum Insured per day",
+      "expected_keywords": [
+        "icu",
+        "2%",
+        "10,000"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-005",
+      "category": "Coverage identification",
+      "question": "Does Synthetic Health Shield v2.0 cover ICU charges at actuals?",
+      "expected_answer": "Yes, v2.0 covers ICU charges at actuals up to Sum Insured with no daily sub-limit.",
+      "expected_source_document": "synthetic_health_shield_wording_v2.pdf",
+      "expected_page_or_section": "Page 1 / Section 2.2",
+      "expected_evidence": "No daily ICU sub-limit (covered at actuals up to Sum Insured)",
+      "expected_keywords": [
+        "icu",
+        "actuals",
+        "sub-limit"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-006",
+      "category": "Coverage identification",
+      "question": "Does Scenario A qualify as a valid illustrative appendectomy hospitalization claim?",
+      "expected_answer": "Yes, 35-year-old insured hospitalized 48 hours after 6 months of cover satisfies waiting period and 24-hour rule.",
+      "expected_source_document": "synthetic_incomplete_draft_policy.pdf",
+      "expected_page_or_section": "Page 1 / Section 2",
+      "expected_evidence": "Scenario A (Valid Claim): 35-year-old insured hospitalized 48 hours for appendectomy",
+      "expected_keywords": [
+        "appendectomy",
+        "48 hours",
+        "valid claim"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-007",
+      "category": "Exclusion identification",
+      "question": "Is cosmetic or plastic surgery covered by default?",
+      "expected_answer": "No, cosmetic or plastic surgery is permanently excluded unless due to accident or burn reconstruction.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 4.1",
+      "expected_evidence": "Cosmetic or plastic surgery unless necessitated by accident or burn reconstruction",
+      "expected_keywords": [
+        "cosmetic",
+        "plastic surgery",
+        "accident"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-008",
+      "category": "Exclusion identification",
+      "question": "Are experimental or unproven medical treatments covered?",
+      "expected_answer": "No, experimental or unproven treatments are permanently excluded.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 4.2",
+      "expected_evidence": "Experimental or unproven medical treatments",
+      "expected_keywords": [
+        "experimental",
+        "unproven"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-009",
+      "category": "Exclusion identification",
+      "question": "How are dental implants treated in Synthetic Health Shield v1.0 policy wording?",
+      "expected_answer": "Dental implant procedures are excluded unless required due to accidental injury.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 4.3",
+      "expected_evidence": "Dental implant procedures are excluded unless required due to accidental injury",
+      "expected_keywords": [
+        "dental implant",
+        "excluded",
+        "accidental"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-010",
+      "category": "Exclusion identification",
+      "question": "Is cosmetic surgery exclusion absolute or does it have an exception?",
+      "expected_answer": "It has an exception when necessitated by accident or burn reconstruction.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 4.1",
+      "expected_evidence": "unless necessitated by accident or burn reconstruction",
+      "expected_keywords": [
+        "burn",
+        "reconstruction",
+        "accident"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-011",
+      "category": "Exclusion identification",
+      "question": "Are accidental injuries excluded during the initial 30-day waiting period?",
+      "expected_answer": "No, accidental injuries are excepted from the 30-day initial waiting period.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 3.1",
+      "expected_evidence": "30 days from policy inception except accidental injuries",
+      "expected_keywords": [
+        "30 days",
+        "except",
+        "accidental"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-012",
+      "category": "Exclusion identification",
+      "question": "Is dental implant exclusion in v1.0 waived for trauma?",
+      "expected_answer": "Yes, dental implants required due to accidental injury are excepted.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 4.3",
+      "expected_evidence": "excluded unless required due to accidental injury",
+      "expected_keywords": [
+        "dental",
+        "accidental injury"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-013",
+      "category": "Policy eligibility",
+      "question": "What is the eligible age range for primary insured adults?",
+      "expected_answer": "Adults aged 18 to 65 years are eligible as primary insureds.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 1 / Section 1",
+      "expected_evidence": "Adults aged 18 to 65 years are eligible as primary insureds",
+      "expected_keywords": [
+        "18",
+        "65",
+        "primary insured"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-014",
+      "category": "Policy eligibility",
+      "question": "What age range applies to dependent children under family floater plans?",
+      "expected_answer": "Dependent children between 91 days and 25 years are eligible.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 1 / Section 1",
+      "expected_evidence": "Dependent children between 91 days and 25 years are eligible",
+      "expected_keywords": [
+        "91 days",
+        "25 years",
+        "dependent children"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-015",
+      "category": "Policy eligibility",
+      "question": "Are children under 90 days old eligible on family floater plans?",
+      "expected_answer": "No, minimum dependent child age is 91 days.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 1 / Section 1",
+      "expected_evidence": "between 91 days and 25 years",
+      "expected_keywords": [
+        "91 days",
+        "25 years"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-016",
+      "category": "Policy eligibility",
+      "question": "Is life-long renewal available regardless of age after enrollment?",
+      "expected_answer": "Yes, life-long renewal is guaranteed with a 30-day grace period.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 5",
+      "expected_evidence": "Life-long renewal is guaranteed with a 30-day grace period",
+      "expected_keywords": [
+        "life-long renewal",
+        "guaranteed"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-017",
+      "category": "Policy eligibility",
+      "question": "What is the minimum hospitalization duration required for in-patient coverage?",
+      "expected_answer": "Minimum 24 consecutive hours of hospitalization is required.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 1 / Section 2.1",
+      "expected_evidence": "minimum 24 consecutive hours of hospitalization",
+      "expected_keywords": [
+        "24",
+        "consecutive hours"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-018",
+      "category": "Waiting periods",
+      "question": "What is the initial waiting period for illness claims?",
+      "expected_answer": "30 days from policy inception.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 3.1",
+      "expected_evidence": "Initial Waiting Period: 30 days from policy inception",
+      "expected_keywords": [
+        "30 days",
+        "initial waiting"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-019",
+      "category": "Waiting periods",
+      "question": "What is the waiting period for cataract, hernia, and joint replacement?",
+      "expected_answer": "24 months specified disease waiting period.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 3.2",
+      "expected_evidence": "24 months for cataract, hernia, and joint replacement",
+      "expected_keywords": [
+        "24 months",
+        "cataract",
+        "hernia"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-020",
+      "category": "Waiting periods",
+      "question": "What is the Pre-Existing Disease (PED) waiting period in v1.0?",
+      "expected_answer": "36 months continuous coverage waiting period.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 3.3",
+      "expected_evidence": "Pre-Existing Diseases (PED): 36 months continuous coverage",
+      "expected_keywords": [
+        "36 months",
+        "pre-existing"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-021",
+      "category": "Waiting periods",
+      "question": "Why is Scenario B (cataract surgery on Day 15) denied?",
+      "expected_answer": "It falls inside both the 30-day initial waiting period and 24-month specified disease waiting period.",
+      "expected_source_document": "synthetic_incomplete_draft_policy.pdf",
+      "expected_page_or_section": "Page 1 / Section 2",
+      "expected_evidence": "Claim filed on Day 15 for cataract surgery falls inside 24-month waiting period",
+      "expected_keywords": [
+        "day 15",
+        "cataract",
+        "24-month"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-022",
+      "category": "Waiting periods",
+      "question": "What is the updated PED waiting period in Synthetic Health Shield v2.0?",
+      "expected_answer": "24 months in v2.0.",
+      "expected_source_document": "synthetic_health_shield_wording_v2.pdf",
+      "expected_page_or_section": "Page 1 / Section 3.3",
+      "expected_evidence": "Pre-Existing Diseases (PED): Reduced from 36 months to 24 months",
+      "expected_keywords": [
+        "24 months",
+        "36 months",
+        "reduced"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-023",
+      "category": "Coverage limits",
+      "question": "What is the Base Sum Insured under Synthetic Health Shield v1.0?",
+      "expected_answer": "INR 5,00,000 per policy year.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 1 / Section 2.1",
+      "expected_evidence": "Base Sum Insured of INR 5,00,000 per policy year",
+      "expected_keywords": [
+        "5,00,000",
+        "sum insured"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-024",
+      "category": "Coverage limits",
+      "question": "What is the daily ICU sub-limit in v1.0?",
+      "expected_answer": "2% of Sum Insured per day (INR 10,000/day).",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 1 / Section 2.2",
+      "expected_evidence": "Sub-limit capped at 2% of Sum Insured per day (INR 10,000/day)",
+      "expected_keywords": [
+        "2%",
+        "10,000",
+        "icu"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-025",
+      "category": "Coverage limits",
+      "question": "What is the road ambulance limit in v1.0 policy wording?",
+      "expected_answer": "INR 2,500 per hospitalization event.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 1 / Section 2.3",
+      "expected_evidence": "Reimbursed up to INR 2,500 per hospitalization event",
+      "expected_keywords": [
+        "2,500",
+        "ambulance"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-026",
+      "category": "Coverage limits",
+      "question": "In Scenario C, why does an ICU bill of INR 18,000/day trigger a cap?",
+      "expected_answer": "It exceeds the INR 10,000/day v1.0 ICU sub-limit.",
+      "expected_source_document": "synthetic_incomplete_draft_policy.pdf",
+      "expected_page_or_section": "Page 1 / Section 2",
+      "expected_evidence": "ICU bill of INR 18,000/day exceeds INR 10,000/day v1.0 sub-limit",
+      "expected_keywords": [
+        "18,000",
+        "10,000",
+        "sub-limit"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-027",
+      "category": "Coverage limits",
+      "question": "What is the Base Sum Insured in Synthetic Health Shield v2.0?",
+      "expected_answer": "INR 10,00,000.",
+      "expected_source_document": "synthetic_health_shield_wording_v2.pdf",
+      "expected_page_or_section": "Page 1 / Section 2.1",
+      "expected_evidence": "Base Sum Insured increased to INR 10,00,000",
+      "expected_keywords": [
+        "10,00,000",
+        "increased"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-028",
+      "category": "Missing information",
+      "question": "What is the maternity coverage limit in Synthetic Group Care Draft?",
+      "expected_answer": "Not specified (TBD pending actuarial review).",
+      "expected_source_document": "synthetic_incomplete_draft_policy.pdf",
+      "expected_page_or_section": "Page 1 / Section 1",
+      "expected_evidence": "Maternity coverage limit is TBD pending actuarial review",
+      "expected_keywords": [
+        "maternity",
+        "tbd",
+        "actuarial"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-029",
+      "category": "Missing information",
+      "question": "How many outpatient physiotherapy visits are covered in Synthetic Group Care Draft?",
+      "expected_answer": "Not specified (pending clarification).",
+      "expected_source_document": "synthetic_incomplete_draft_policy.pdf",
+      "expected_page_or_section": "Page 1 / Section 1",
+      "expected_evidence": "Outpatient physiotherapy visits capped at pending clarification visits per year",
+      "expected_keywords": [
+        "physiotherapy",
+        "pending clarification"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-030",
+      "category": "Missing information",
+      "question": "What is the Product UIN for Synthetic Group Care Draft?",
+      "expected_answer": "Unknown / not present in document.",
+      "expected_source_document": "synthetic_incomplete_draft_policy.pdf",
+      "expected_page_or_section": "Page 1",
+      "expected_evidence": "Product UIN absent from draft document",
+      "expected_keywords": [
+        "group care draft",
+        "tbd"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-031",
+      "category": "Missing information",
+      "question": "What is the effective date of Synthetic Group Care Draft?",
+      "expected_answer": "Unknown / not stated in document.",
+      "expected_source_document": "synthetic_incomplete_draft_policy.pdf",
+      "expected_page_or_section": "Page 1",
+      "expected_evidence": "No effective date provided",
+      "expected_keywords": [
+        "group care draft"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-032",
+      "category": "Missing information",
+      "question": "What is the cashless pre-authorization notice window for planned hospitalization?",
+      "expected_answer": "48 hours prior to planned hospitalization.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 5",
+      "expected_evidence": "Cashless pre-authorization must be submitted 48 hours prior",
+      "expected_keywords": [
+        "48 hours",
+        "pre-authorization"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-033",
+      "category": "Regulatory references",
+      "question": "What minimum free-look period is mandated by Regulation 12?",
+      "expected_answer": "Minimum 30 days from receipt of policy document.",
+      "expected_source_document": "synthetic_irdai_reference_benchmark.pdf",
+      "expected_page_or_section": "Page 1 / Regulation 12",
+      "expected_evidence": "minimum free-look period of 30 days from receipt",
+      "expected_keywords": [
+        "30 days",
+        "free-look",
+        "regulation 12"
+      ],
+      "target_collection": "regulatory_knowledge",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-034",
+      "category": "Regulatory references",
+      "question": "What renewal grace period is required under Regulation 15?",
+      "expected_answer": "30 days for annual policy renewals.",
+      "expected_source_document": "synthetic_irdai_reference_benchmark.pdf",
+      "expected_page_or_section": "Page 1 / Regulation 15",
+      "expected_evidence": "grace period of 30 days shall be allowed for annual policy renewals",
+      "expected_keywords": [
+        "30 days",
+        "grace period",
+        "regulation 15"
+      ],
+      "target_collection": "regulatory_knowledge",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-035",
+      "category": "Regulatory references",
+      "question": "Within how many days must insurers acknowledge a policyholder grievance?",
+      "expected_answer": "Within 3 days under Regulation 18.",
+      "expected_source_document": "synthetic_irdai_reference_benchmark.pdf",
+      "expected_page_or_section": "Page 1 / Regulation 18",
+      "expected_evidence": "acknowledge policyholder grievances within 3 days",
+      "expected_keywords": [
+        "3 days",
+        "grievance",
+        "regulation 18"
+      ],
+      "target_collection": "regulatory_knowledge",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-036",
+      "category": "Regulatory references",
+      "question": "Within how many days must insurers resolve a policyholder grievance?",
+      "expected_answer": "Within 14 days under Regulation 18.",
+      "expected_source_document": "synthetic_irdai_reference_benchmark.pdf",
+      "expected_page_or_section": "Page 1 / Regulation 18",
+      "expected_evidence": "and resolve within 14 days",
+      "expected_keywords": [
+        "14 days",
+        "resolve",
+        "grievance"
+      ],
+      "target_collection": "regulatory_knowledge",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-037",
+      "category": "Regulatory references",
+      "question": "Does Synthetic Health Shield v1.0 align with the 30-day free-look and grace periods?",
+      "expected_answer": "Yes, both 30-day free-look and 30-day grace periods match Regulation 12 and Regulation 15.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 5",
+      "expected_evidence": "30-day grace period after expiry and a 30-day free-look period",
+      "expected_keywords": [
+        "30-day",
+        "free-look",
+        "grace period"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-038",
+      "category": "Conflicting clauses",
+      "question": "What conflict exists between Synthetic Health Shield v1.0 wording and brochure regarding dental implants?",
+      "expected_answer": "Policy wording excludes dental implants unless accidental; brochure claims 100% coverage with zero sub-limits.",
+      "expected_source_document": "synthetic_health_shield_brochure_v1.pdf",
+      "expected_page_or_section": "Page 1",
+      "expected_evidence": "Full dental implant procedures covered at 100% with zero sub-limits",
+      "expected_keywords": [
+        "dental implant",
+        "100%",
+        "zero sub-limits"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": true
+    },
+    {
+      "question_id": "EVAL-039",
+      "category": "Conflicting clauses",
+      "question": "What conflict exists on Road Ambulance limits between v1.0 wording and brochure?",
+      "expected_answer": "Wording caps Road Ambulance at INR 2,500 while brochure advertises INR 5,000.",
+      "expected_source_document": "synthetic_health_shield_brochure_v1.pdf",
+      "expected_page_or_section": "Page 1",
+      "expected_evidence": "Road Ambulance Cover up to INR 5,000 per event",
+      "expected_keywords": [
+        "ambulance",
+        "5,000"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": true
+    },
+    {
+      "question_id": "EVAL-040",
+      "category": "Conflicting clauses",
+      "question": "Which document prevails when brochure and policy wording conflict?",
+      "expected_answer": "Policy wordings prevail over brochure summaries in all circumstances.",
+      "expected_source_document": "synthetic_health_shield_brochure_v1.pdf",
+      "expected_page_or_section": "Page 1",
+      "expected_evidence": "Policy wordings prevail over brochure summaries in all circumstances",
+      "expected_keywords": [
+        "policy wordings prevail",
+        "brochure"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": true
+    },
+    {
+      "question_id": "EVAL-041",
+      "category": "Conflicting clauses",
+      "question": "Does default RAG retrieval exclude brochures when querying policy wordings?",
+      "expected_answer": "Yes, brochures are filtered out unless include_brochures=True.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 4.3",
+      "expected_evidence": "Dental implant procedures are excluded unless required due to accidental injury",
+      "expected_keywords": [
+        "dental implant",
+        "excluded"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-042",
+      "category": "Conflicting clauses",
+      "question": "Should conflicting brochure vs wording clauses be resolved silently or reported explicitly?",
+      "expected_answer": "Both findings must be preserved and reported explicitly as a policy_vs_brochure conflict.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 4.3",
+      "expected_evidence": "Dental implant procedures are excluded",
+      "expected_keywords": [
+        "dental implant",
+        "excluded"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-043",
+      "category": "Document version differences",
+      "question": "How does Base Sum Insured change from v1.0 to v2.0?",
+      "expected_answer": "Increases from INR 5,00,000 (v1.0) to INR 10,00,000 (v2.0).",
+      "expected_source_document": "synthetic_health_shield_wording_v2.pdf",
+      "expected_page_or_section": "Page 1 / Section 2.1",
+      "expected_evidence": "Base Sum Insured increased to INR 10,00,000",
+      "expected_keywords": [
+        "10,00,000",
+        "increased"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-044",
+      "category": "Document version differences",
+      "question": "How does ICU sub-limit change between v1.0 and v2.0?",
+      "expected_answer": "v1.0 caps ICU at 2%/day; v2.0 removes the daily ICU sub-limit.",
+      "expected_source_document": "synthetic_health_shield_wording_v2.pdf",
+      "expected_page_or_section": "Page 1 / Section 2.2",
+      "expected_evidence": "No daily ICU sub-limit (covered at actuals up to Sum Insured)",
+      "expected_keywords": [
+        "icu",
+        "no daily",
+        "actuals"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-045",
+      "category": "Document version differences",
+      "question": "How does the PED waiting period differ between v1.0 and v2.0?",
+      "expected_answer": "Reduced from 36 months in v1.0 to 24 months in v2.0.",
+      "expected_source_document": "synthetic_health_shield_wording_v2.pdf",
+      "expected_page_or_section": "Page 1 / Section 3.3",
+      "expected_evidence": "Reduced from 36 months to 24 months",
+      "expected_keywords": [
+        "36 months",
+        "24 months",
+        "reduced"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-046",
+      "category": "Document version differences",
+      "question": "What are the UINs of v1.0 vs v2.0?",
+      "expected_answer": "v1.0 uses SYNHLIP26001V012526 and v2.0 uses SYNHLIP26001V022627.",
+      "expected_source_document": "synthetic_health_shield_wording_v2.pdf",
+      "expected_page_or_section": "Page 1",
+      "expected_evidence": "UIN: SYNHLIP26001V022627 | Version: 2.0",
+      "expected_keywords": [
+        "synhlip26001v022627",
+        "version: 2.0"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-047",
+      "category": "Document version differences",
+      "question": "When does Synthetic Health Shield v2.0 take effect?",
+      "expected_answer": "2026-06-01 (versus 2026-01-01 for v1.0).",
+      "expected_source_document": "synthetic_health_shield_wording_v2.pdf",
+      "expected_page_or_section": "Page 1",
+      "expected_evidence": "Effective Date: 2026-06-01",
+      "expected_keywords": [
+        "2026-06-01",
+        "effective date"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-048",
+      "category": "Evidence retrieval",
+      "question": "Retrieve exact clause for 24-month specified disease waiting period.",
+      "expected_answer": "Page 2, Section 3.2 cites cataract, hernia, and joint replacement.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 3.2",
+      "expected_evidence": "24 months for cataract, hernia, and joint replacement",
+      "expected_keywords": [
+        "cataract",
+        "hernia",
+        "joint replacement"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-049",
+      "category": "Evidence retrieval",
+      "question": "Retrieve exact page reference for 48-hour planned cashless pre-authorization.",
+      "expected_answer": "Page 2, Section 5 of synthetic_health_shield_wording_v1.pdf.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 2 / Section 5",
+      "expected_evidence": "Cashless pre-authorization must be submitted 48 hours prior to planned hospitalization",
+      "expected_keywords": [
+        "48 hours",
+        "cashless",
+        "pre-authorization"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-050",
+      "category": "Evidence retrieval",
+      "question": "Retrieve regulatory citation for grievance acknowledgement timeline.",
+      "expected_answer": "Page 1, Regulation 18 of synthetic_irdai_reference_benchmark.pdf.",
+      "expected_source_document": "synthetic_irdai_reference_benchmark.pdf",
+      "expected_page_or_section": "Page 1 / Regulation 18",
+      "expected_evidence": "Insurers must acknowledge policyholder grievances within 3 days",
+      "expected_keywords": [
+        "3 days",
+        "grievances",
+        "regulation 18"
+      ],
+      "target_collection": "regulatory_knowledge",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-051",
+      "category": "Evidence retrieval",
+      "question": "Retrieve evidence for dependent child upper age limit.",
+      "expected_answer": "Page 1, Section 1 specifies up to 25 years.",
+      "expected_source_document": "synthetic_health_shield_wording_v1.pdf",
+      "expected_page_or_section": "Page 1 / Section 1",
+      "expected_evidence": "Dependent children between 91 days and 25 years are eligible",
+      "expected_keywords": [
+        "91 days",
+        "25 years"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    },
+    {
+      "question_id": "EVAL-052",
+      "category": "Evidence retrieval",
+      "question": "Retrieve evidence for incomplete maternity benefit in Group Care Draft.",
+      "expected_answer": "Page 1, Section 1 marks maternity limit as TBD pending actuarial review.",
+      "expected_source_document": "synthetic_incomplete_draft_policy.pdf",
+      "expected_page_or_section": "Page 1 / Section 1",
+      "expected_evidence": "Maternity coverage limit is TBD pending actuarial review",
+      "expected_keywords": [
+        "maternity",
+        "tbd"
+      ],
+      "target_collection": "policy_wordings",
+      "human_reviewed_status": "human_reviewed",
+      "include_brochures": false
+    }
+  ]
+}

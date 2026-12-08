@@ -1,0 +1,23 @@
+services:
+  insureflow-ai:
+    build: .
+    container_name: insureflow-ai
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - APP_ENV=production
+      - DATABASE_URL=sqlite:///./data/insureflow.db
+      - CHROMA_PATH=./data/chroma
+      - UPLOAD_DIR=./data/uploads
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
