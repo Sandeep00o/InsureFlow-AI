@@ -633,6 +633,9 @@ class SourceService:
 
         try:
             extracted = extract_pdf_content(local_path)
+        except MemoryError:
+            local_path.unlink(missing_ok=True)
+            raise
         except ValueError as exc:
             local_path.unlink(missing_ok=True)
             raise SourceDownloadError(f"Downloaded PDF failed PyMuPDF validation: {exc}") from exc

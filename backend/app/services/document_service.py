@@ -98,6 +98,9 @@ class DocumentService:
 
         try:
             extracted = extract_pdf_content(stored_path)
+        except MemoryError:
+            stored_path.unlink(missing_ok=True)
+            raise
         except ValueError as exc:
             stored_path.unlink(missing_ok=True)
             raise DocumentValidationError(str(exc)) from exc
@@ -157,7 +160,10 @@ class DocumentService:
 
         # Clear any prior chunks for idempotency
         self.vector_store.delete_document(document_id)
-        chunk_count = self.vector_store.index_chunks(chunks)
+        try:
+            chunk_count = self.vector_store.index_chunks(chunks)
+        except ValueError as exc:
+            raise DocumentValidationError(str(exc)) from exc
 
         now = utc_now_iso()
         with db_session(self.db_path) as conn:

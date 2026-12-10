@@ -28,9 +28,15 @@ class AnswerService:
         db_path: str | None = None,
     ) -> None:
         self.settings = settings or get_settings()
-        self.vector_store = vector_store or KnowledgeVectorStore(chroma_path=self.settings.CHROMA_PATH)
+        self._vector_store = vector_store
         self.llm_service = llm_service or GeminiService(settings=self.settings)
         self.db_path = db_path
+
+    @property
+    def vector_store(self) -> KnowledgeVectorStore:
+        if self._vector_store is None:
+            self._vector_store = KnowledgeVectorStore(chroma_path=self.settings.CHROMA_PATH)
+        return self._vector_store
 
     def answer_question(self, request: AnswerQuestionRequest) -> dict[str, Any]:
         """Execute LangGraph grounded answer workflow, persist answer & evidence, and return response."""

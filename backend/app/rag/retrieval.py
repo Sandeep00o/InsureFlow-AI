@@ -1,6 +1,8 @@
 """ChromaDB vector storage and semantic similarity retrieval."""
 
 from dataclasses import dataclass
+from pathlib import Path
+import threading
 from typing import Any
 import logging
 import chromadb
@@ -11,6 +13,21 @@ from backend.app.rag.embeddings import EmbeddingProvider, get_embedding_provider
 
 logger = logging.getLogger(__name__)
 COLLECTION_NAME = "insureflow_documents"
+
+_CHROMA_CLIENTS: dict[str, chromadb.PersistentClient] = {}
+_CHROMA_LOCK = threading.Lock()
+
+
+def get_chroma_client(chroma_path: str) -> chromadb.PersistentClient:
+    """Return a shared thread-safe ChromaDB PersistentClient per resolved path."""
+    resolved = str(Path(chroma_path).resolve())
+    with _CHROMA_LOCK:
+        client = _CHROMA_CLIENTS.get(resolved)
+        if client is None:
+            Path(resolved).mkdir(parents=True, exist_ok=True)
+            client = chromadb.PersistentClient(path=resolved)
+            _CHROMA_CLIENTS[resolved] = client
+        return client
 
 
 @dataclass
@@ -46,7 +63,7 @@ class VectorStore:
     ) -> None:
         self.chroma_path = chroma_path or get_settings().CHROMA_PATH
         self.embedder = embedder or get_embedding_provider()
-        self.client = chromadb.PersistentClient(path=self.chroma_path)
+        self.client = get_chroma_client(self.chroma_path)
         self.collection = self.client.get_or_create_collection(
             name=collection_name,
             metadata={"hnsw:space": "cosine"},
@@ -56,6 +73,11 @@ class VectorStore:
         """Compute embeddings and upsert document chunks into ChromaDB."""
         if not chunks:
             return 0
+        max_chunks = get_settings().MAX_CHUNKS_PER_DOCUMENT
+        if max_chunks > 0 and len(chunks) > max_chunks:
+            raise ValueError(
+                f"Document produced {len(chunks)} chunks, exceeding the memory-safe limit of {max_chunks} chunks."
+            )
         texts = [c.text for c in chunks]
         embeddings = self.embedder.embed_texts(texts)
         self.collection.upsert(

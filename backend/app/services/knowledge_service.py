@@ -39,9 +39,15 @@ class KnowledgeService:
     ) -> None:
         self.settings = settings or get_settings()
         self.llm_service = llm_service or GeminiService(settings=self.settings)
-        self.vector_store = vector_store or KnowledgeVectorStore(chroma_path=self.settings.CHROMA_PATH)
+        self._vector_store = vector_store
         self.source_service = source_service or SourceService(settings=self.settings, db_path=db_path)
         self.db_path = db_path
+
+    @property
+    def vector_store(self) -> KnowledgeVectorStore:
+        if self._vector_store is None:
+            self._vector_store = KnowledgeVectorStore(chroma_path=self.settings.CHROMA_PATH)
+        return self._vector_store
 
     def override_classification(
         self,

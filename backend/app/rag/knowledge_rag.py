@@ -14,6 +14,7 @@ from backend.app.rag.chunking import split_text_with_overlap
 from backend.app.rag.embeddings import EmbeddingProvider, get_embedding_provider
 from backend.app.rag.ingestion import ExtractedPage
 from backend.app.rag.query_understanding import QueryFilterPlan, analyze_query_metadata
+from backend.app.rag.retrieval import get_chroma_client
 from backend.app.services.classification_service import map_document_type_to_collection
 
 logger = logging.getLogger(__name__)
@@ -214,7 +215,7 @@ class KnowledgeVectorStore:
     ) -> None:
         self.chroma_path = chroma_path or get_settings().CHROMA_PATH
         self.embedder = embedder or get_embedding_provider()
-        self.client = chromadb.PersistentClient(path=self.chroma_path)
+        self.client = get_chroma_client(self.chroma_path)
         self.collections = {
             name: self.client.get_or_create_collection(
                 name=name,
@@ -294,6 +295,11 @@ class KnowledgeVectorStore:
 
         if not original_texts:
             return target_collection, 0
+
+        if cfg.MAX_CHUNKS_PER_DOCUMENT > 0 and len(original_texts) > cfg.MAX_CHUNKS_PER_DOCUMENT:
+            raise ValueError(
+                f"Document produced {len(original_texts)} chunks, exceeding the memory-safe limit of {cfg.MAX_CHUNKS_PER_DOCUMENT} chunks."
+            )
 
         embeddings = self.embedder.embed_texts(embed_inputs)
         collection.upsert(

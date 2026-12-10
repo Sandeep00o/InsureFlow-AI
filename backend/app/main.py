@@ -1,6 +1,7 @@
 """FastAPI application entrypoint for InsureFlow AI."""
 
 from contextlib import asynccontextmanager
+import gc
 import logging
 from pathlib import Path
 
@@ -42,6 +43,20 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(MemoryError)
+async def safe_oom_exception_handler(request: Request, exc: MemoryError):
+    """Handle out-of-memory errors gracefully on constrained instances without crashing silently."""
+    gc.collect()
+    logger.error("Memory limit exceeded handling %s: %s", request.url.path, exc)
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": "Insufficient memory available to complete this operation on the current instance. Try a smaller PDF or retry shortly.",
+            "code": "memory_limit_exceeded",
+        },
+    )
 
 
 @app.exception_handler(Exception)

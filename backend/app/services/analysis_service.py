@@ -33,13 +33,25 @@ class AnalysisService:
     ) -> None:
         self.settings = settings or get_settings()
         self.llm_service = llm_service or GeminiService(settings=self.settings)
-        self.vector_store = vector_store or VectorStore(chroma_path=self.settings.CHROMA_PATH)
-        self.document_service = document_service or DocumentService(
-            settings=self.settings,
-            vector_store=self.vector_store,
-            db_path=db_path,
-        )
+        self._vector_store = vector_store
+        self._document_service = document_service
         self.db_path = db_path
+
+    @property
+    def vector_store(self) -> VectorStore:
+        if self._vector_store is None:
+            self._vector_store = VectorStore(chroma_path=self.settings.CHROMA_PATH)
+        return self._vector_store
+
+    @property
+    def document_service(self) -> DocumentService:
+        if self._document_service is None:
+            self._document_service = DocumentService(
+                settings=self.settings,
+                vector_store=self._vector_store,
+                db_path=self.db_path,
+            )
+        return self._document_service
 
     def run_analysis(self, document_id: str, top_k: int | None = None) -> dict[str, Any]:
         """Run the LangGraph multi-step analysis workflow on an uploaded document."""

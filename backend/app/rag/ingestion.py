@@ -1,9 +1,16 @@
-"""PDF text and metadata extraction using PyMuPDF."""
+"""Memory-bounded PDF text and metadata extraction using PyMuPDF."""
 
 from dataclasses import dataclass
+import gc
 from pathlib import Path
 import re
 import pymupdf
+
+from backend.app.config import get_settings
+
+
+class PDFMemoryError(MemoryError):
+    """Raised when PDF extraction runs out of memory."""
 
 
 @dataclass
@@ -35,17 +42,29 @@ def clean_extracted_text(raw_text: str) -> str:
     return collapsed.strip()
 
 
-def extract_pdf_content(pdf_path: str | Path) -> ExtractedPDF:
-    """Extract page-level text and metadata from a PDF file.
+def extract_pdf_content(
+    pdf_path: str | Path,
+    max_pages: int | None = None,
+    max_chars: int | None = None,
+) -> ExtractedPDF:
+    """Extract page-level text and metadata from a PDF file with strict memory bounds.
 
-    Raises ValueError for unreadable, corrupted, or text-empty PDFs.
+    Raises ValueError for unreadable, corrupted, oversized, or text-empty PDFs,
+    and PDFMemoryError if PyMuPDF runs out of memory.
     """
     path = Path(pdf_path)
     if not path.exists() or not path.is_file():
         raise ValueError("PDF file does not exist on disk.")
 
+    cfg = get_settings()
+    eff_max_pages = max_pages if max_pages is not None else cfg.MAX_PDF_PAGES
+    eff_max_chars = max_chars if max_chars is not None else cfg.MAX_PDF_EXTRACTED_CHARS
+
     try:
         doc = pymupdf.open(str(path))
+    except MemoryError as exc:
+        gc.collect()
+        raise PDFMemoryError("Insufficient memory to open PDF document.") from exc
     except Exception as exc:
         raise ValueError(f"Unreadable or invalid PDF document: {exc}") from exc
 
@@ -53,6 +72,10 @@ def extract_pdf_content(pdf_path: str | Path) -> ExtractedPDF:
         page_count = len(doc)
         if page_count == 0:
             raise ValueError("PDF contains zero pages.")
+        if eff_max_pages > 0 and page_count > eff_max_pages:
+            raise ValueError(
+                f"PDF contains {page_count} pages, exceeding the memory-safe limit of {eff_max_pages} pages."
+            )
 
         raw_meta = doc.metadata or {}
         metadata: dict[str, str | int] = {
@@ -64,10 +87,17 @@ def extract_pdf_content(pdf_path: str | Path) -> ExtractedPDF:
         }
 
         pages: list[ExtractedPage] = []
+        total_chars = 0
         for idx in range(page_count):
             page = doc[idx]
             cleaned = clean_extracted_text(page.get_text("text"))
+            page = None
             if cleaned:
+                total_chars += len(cleaned)
+                if eff_max_chars > 0 and total_chars > eff_max_chars:
+                    raise ValueError(
+                        f"Extracted PDF text exceeds the memory-safe limit of {eff_max_chars} characters."
+                    )
                 pages.append(ExtractedPage(page_number=idx + 1, text=cleaned))
 
         if not pages:
@@ -76,5 +106,11 @@ def extract_pdf_content(pdf_path: str | Path) -> ExtractedPDF:
             )
 
         return ExtractedPDF(page_count=page_count, metadata=metadata, pages=pages)
+    except PDFMemoryError:
+        raise
+    except MemoryError as exc:
+        gc.collect()
+        raise PDFMemoryError("Insufficient memory while extracting PDF pages.") from exc
     finally:
         doc.close()
+        gc.collect()

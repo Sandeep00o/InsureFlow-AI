@@ -27,6 +27,9 @@ class Settings(BaseSettings):
 
     MAX_UPLOAD_SIZE_MB: int = 20
     MAX_DOWNLOAD_SIZE_MB: int = 25
+    MAX_PDF_PAGES: int = 60
+    MAX_PDF_EXTRACTED_CHARS: int = 500000
+    MAX_CHUNKS_PER_DOCUMENT: int = 800
     REQUEST_TIMEOUT_SECONDS: int = 20
     SOURCE_RATE_LIMIT_SECONDS: float = 1.0
     ALLOWED_SOURCE_DOMAINS: list[str] = [
@@ -51,6 +54,9 @@ class Settings(BaseSettings):
     RETRIEVAL_DIVERSIFICATION_ENABLED: bool = True
     RETRIEVAL_MAX_CHUNKS_PER_DOC: int = 2
     EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
+    EMBEDDING_BACKEND: str = "auto"  # auto | onnx | sentence_transformers
+    EMBEDDING_BATCH_SIZE: int = 16
+    EMBEDDING_UNLOAD_AFTER_USE: bool = False
 
     @property
     def is_ai_configured(self) -> bool:

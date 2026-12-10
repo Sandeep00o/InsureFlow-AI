@@ -24,13 +24,25 @@ class EvaluationService:
         db_path: str | None = None,
     ) -> None:
         self.settings = settings or get_settings()
-        self.vector_store = vector_store or KnowledgeVectorStore(chroma_path=self.settings.CHROMA_PATH)
-        self.knowledge_service = knowledge_service or KnowledgeService(
-            settings=self.settings,
-            vector_store=self.vector_store,
-            db_path=db_path,
-        )
+        self._vector_store = vector_store
+        self._knowledge_service = knowledge_service
         self.db_path = db_path
+
+    @property
+    def vector_store(self) -> KnowledgeVectorStore:
+        if self._vector_store is None:
+            self._vector_store = KnowledgeVectorStore(chroma_path=self.settings.CHROMA_PATH)
+        return self._vector_store
+
+    @property
+    def knowledge_service(self) -> KnowledgeService:
+        if self._knowledge_service is None:
+            self._knowledge_service = KnowledgeService(
+                settings=self.settings,
+                vector_store=self._vector_store,
+                db_path=self.db_path,
+            )
+        return self._knowledge_service
 
     def ensure_benchmark_corpus(self) -> None:
         """Seed the controlled synthetic benchmark documents if not already present."""
