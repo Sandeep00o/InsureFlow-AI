@@ -951,3 +951,142 @@ def test_insufficient_evidence_unchanged_after_status_hardening(test_env):
     body = resp.json()
     assert body["overall_status"] == AnswerOverallStatus.INSUFFICIENT_EVIDENCE.value
     assert body["conflicting_evidence"] == []
+
+
+def test_uploaded_document_discoverable_by_grounded_qa_with_origin_and_unrelated_guards(test_env):
+    """Uploaded PDF chunks ingested via /api/documents must be discoverable by Grounded Q&A with strict provenance."""
+    from backend.tests.conftest import make_pdf_bytes
+
+    client = test_env["client"]
+    pdf_bytes = make_pdf_bytes(
+        pages=[
+            "Fictional Health Shield Insurance Policy. Base Sum Insured: INR 5,00,000 per policy year. Initial waiting period: 30 days.",
+            "Section 4 Waiting Periods.\nSpecified procedures - 24 months: Cataract, hernia, haemorrhoids, sinus surgery and benign prostate enlargement, unless caused by an accident.",
+            "Section 5 General Exclusions. War, nuclear peril, and intentional self-injury are permanently excluded.",
+        ],
+        title="",
+    )
+
+    # 1. Upload and ingest the 3-page PDF
+    up = client.post(
+        "/api/documents/upload",
+        files={"file": ("fictional_health_insurance_policy_test.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert up.status_code == 201
+    doc_id = up.json()["id"]
+
+    ing = client.post(f"/api/documents/{doc_id}/ingest")
+    assert ing.status_code == 200
+    assert ing.json()["ingestion_status"] == "ingested"
+    assert ing.json()["chunk_count"] >= 3
+
+    # 2. Confirm document-specific semantic search retrieves the cataract passage on page 2
+    doc_search = client.get(
+        f"/api/documents/{doc_id}/search",
+        params={"query": "cataract surgery waiting period", "top_k": 3},
+    )
+    assert doc_search.status_code == 200
+    search_results = doc_search.json()["results"]
+    assert len(search_results) >= 1
+    assert any("cataract" in r["text"].lower() and r["page_number"] == 2 for r in search_results)
+
+    # 3-4. Grounded Q&A with All Origins (data_origin=None) retrieves evidence & produces supported answer with citations
+    qa_resp = client.post(
+        "/api/knowledge/answer",
+        json={
+            "question": "What is the specified procedure waiting period for cataract surgery?",
+            "data_origin": None,
+            "include_brochures": False,
+            "top_k": 5,
+        },
+    )
+    assert qa_resp.status_code == 200
+    qa_body = qa_resp.json()
+    assert qa_body["overall_status"] == AnswerOverallStatus.UNVERIFIED_EVIDENCE.value
+    assert len(qa_body["supporting_evidence"]) >= 1
+    cataract_ev = [
+        e for e in qa_body["supporting_evidence"]
+        if e["document_id"] == doc_id and "cataract" in e["original_excerpt"].lower()
+    ]
+    assert len(cataract_ev) >= 1
+    ev = cataract_ev[0]
+    assert ev["filename"] == "fictional_health_insurance_policy_test.pdf"
+    assert ev["page_number"] == 2
+    assert ev["chunk_id"]
+    assert ev["data_origin"] == "uploaded"
+    assert ev["verification_status"] == "unverified"
+
+    assert len(qa_body["claims"]) >= 1
+    assert any(
+        c["verification_status"] == ClaimVerificationStatus.UNVERIFIED_SOURCE.value
+        and ev["evidence_id"] in c["supporting_evidence_ids"]
+        and ("24 months" in c["claim_text"] or "cataract" in c["claim_text"].lower())
+        for c in qa_body["claims"]
+    )
+
+    # Strict origin filters must NOT return uploaded documents
+    real_resp = client.post(
+        "/api/knowledge/answer",
+        json={
+            "question": "What is the specified procedure waiting period for cataract surgery?",
+            "data_origin": "real_official",
+            "top_k": 5,
+        },
+    )
+    assert real_resp.status_code == 200
+    assert real_resp.json()["overall_status"] == AnswerOverallStatus.INSUFFICIENT_EVIDENCE.value
+
+    syn_resp = client.post(
+        "/api/knowledge/answer",
+        json={
+            "question": "What is the specified procedure waiting period for cataract surgery?",
+            "data_origin": "synthetic",
+            "top_k": 5,
+        },
+    )
+    assert syn_resp.status_code == 200
+    assert syn_resp.json()["overall_status"] == AnswerOverallStatus.INSUFFICIENT_EVIDENCE.value
+
+    # 5. Unrelated question must still return insufficient_evidence even with uploaded chunks present
+    unrelated_resp = client.post(
+        "/api/knowledge/answer",
+        json={
+            "question": "What is the Marine Cargo Hull war-risk deductible?",
+            "data_origin": None,
+            "top_k": 5,
+        },
+    )
+    assert unrelated_resp.status_code == 200
+    assert unrelated_resp.json()["overall_status"] == AnswerOverallStatus.INSUFFICIENT_EVIDENCE.value
+
+
+def test_legacy_un_enriched_uploaded_chunks_remain_discoverable_in_grounded_qa(test_env):
+    """Chunks already persisted in insureflow_documents with only 5 legacy keys remain retrievable under All Origins."""
+    from backend.app.rag.chunking import DocumentChunk
+
+    legacy_chunk = DocumentChunk(
+        chunk_id="legacy-doc-1_p2_c0",
+        document_id="legacy-doc-1",
+        filename="legacy_uploaded_policy.pdf",
+        page_number=2,
+        chunk_index=0,
+        text="Specified procedures waiting period is 24 months for cataract surgery and hernia repair.",
+    )
+    test_env["vector_store"].index_chunks([legacy_chunk])
+
+    resp = test_env["client"].post(
+        "/api/knowledge/answer",
+        json={
+            "question": "What is the waiting period for cataract surgery?",
+            "data_origin": None,
+            "include_brochures": False,
+            "top_k": 3,
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["overall_status"] == AnswerOverallStatus.UNVERIFIED_EVIDENCE.value
+    assert body["supporting_evidence"][0]["document_id"] == "legacy-doc-1"
+    assert body["supporting_evidence"][0]["page_number"] == 2
+    assert body["supporting_evidence"][0]["data_origin"] == "uploaded"
+    assert body["supporting_evidence"][0]["verification_status"] == "unverified"

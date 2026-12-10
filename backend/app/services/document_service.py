@@ -158,6 +158,43 @@ class DocumentService:
         if not chunks:
             raise DocumentValidationError("No text chunks could be generated from PDF.")
 
+        # Attach normalized provenance metadata without fabricating insurer/product/verification
+        from backend.app.rag.knowledge_rag import build_chunk_context_header, detect_section_label
+
+        try:
+            doc_meta = json.loads(doc.get("metadata_json") or "{}")
+        except Exception:
+            doc_meta = {}
+        title = str(doc_meta.get("title") or "").strip() or doc["filename"]
+        base_doc_record = {
+            "title": title,
+            "filename": doc["filename"],
+            "insurer_name": "Unknown",
+            "product_name": "Not specified",
+            "product_uin": "unknown",
+            "document_version": "unknown",
+            "jurisdiction": "unknown",
+            "document_type": "Uploaded insurance document",
+        }
+        context_header = build_chunk_context_header(base_doc_record)
+        for chunk in chunks:
+            chunk.extra_metadata = {
+                "title": title,
+                "source_id": "uploaded",
+                "document_type": "Uploaded insurance document",
+                "insurer": "Unknown",
+                "product": "Not specified",
+                "product_uin": "unknown",
+                "jurisdiction": "unknown",
+                "publication_date": "unknown",
+                "effective_date": "unknown",
+                "document_version": "unknown",
+                "section": detect_section_label(chunk.text),
+                "verification_status": "unverified",
+                "data_origin": "uploaded",
+                "context_header": context_header,
+            }
+
         # Clear any prior chunks for idempotency
         self.vector_store.delete_document(document_id)
         try:

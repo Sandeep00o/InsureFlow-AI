@@ -16,6 +16,7 @@ from backend.app.models.answer_schemas import (
     RetrievedEvidence,
 )
 from backend.app.models.knowledge_schemas import DocumentClassificationType
+from backend.app.rag.retrieval import COLLECTION_NAME
 
 CONTENT_STOPWORDS: frozenset[str] = frozenset(
     {
@@ -379,20 +380,21 @@ def validate_retrieved_evidence(
         ver_status = str(hit.get("verification_status") or "unverified")
         prod_name = str(hit.get("product") or hit.get("product_name") or "Not specified")
         doc_ver = str(hit.get("document_version") or "unknown")
-        if juris:
+        if juris and juris.lower() != "unknown":
             observed_jurisdictions.add(juris)
 
+        is_uploaded_col = hit.get("collection") == COLLECTION_NAME
         ev = RetrievedEvidence(
             evidence_id=ev_id,
             document_id=doc_id,
-            source_id=str(hit.get("source_id") or "manual"),
+            source_id=str(hit.get("source_id") or ("uploaded" if is_uploaded_col else "manual")),
             document_title=title,
             insurer=str(hit.get("insurer") or "Unknown"),
             product_name=prod_name,
             product_uin=None if hit.get("product_uin") in {None, "", "unknown"} else str(hit.get("product_uin")),
             document_version=doc_ver,
-            document_type=str(hit.get("document_type") or "Other supporting material"),
-            jurisdiction=juris or "India",
+            document_type=str(hit.get("document_type") or ("Uploaded insurance document" if is_uploaded_col else "Other supporting material")),
+            jurisdiction=juris or ("unknown" if is_uploaded_col else "India"),
             page_number=page_num,
             section=str(hit.get("section") or "General"),
             original_excerpt=excerpt,
@@ -401,7 +403,7 @@ def validate_retrieved_evidence(
             bm25_rank=hit.get("bm25_rank"),
             rrf_score=hit.get("rrf_score"),
             verification_status=ver_status,
-            data_origin=str(hit.get("data_origin") or "real_official"),
+            data_origin=str(hit.get("data_origin") or ("uploaded" if is_uploaded_col else "real_official")),
             chunk_id=hit.get("chunk_id"),
             filename=hit.get("filename"),
         )
@@ -486,11 +488,12 @@ def detect_passage_conflicts(
                 "regulatory" in t.lower() or "irdai" in t.lower()
                 for t in (a.document_type, b.document_type)
             )
-            if (
-                not is_reg_pair
-                and a.product_name not in {"", "Not specified"}
-                and b.product_name not in {"", "Not specified"}
-                and a.product_name.lower() != b.product_name.lower()
+            prod_a = a.product_name.strip().lower()
+            prod_b = b.product_name.strip().lower()
+            unspecified = {"", "not specified"}
+            if not is_reg_pair and (
+                (prod_a not in unspecified and prod_b not in unspecified and prod_a != prod_b)
+                or ((prod_a in unspecified) != (prod_b in unspecified))
             ):
                 continue
 

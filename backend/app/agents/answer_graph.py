@@ -16,6 +16,7 @@ from backend.app.models.answer_schemas import (
 )
 from backend.app.rag.knowledge_rag import KnowledgeVectorStore
 from backend.app.rag.query_understanding import QueryFilterPlan, analyze_query_metadata
+from backend.app.rag.retrieval import COLLECTION_NAME
 from backend.app.services.grounding_service import (
     classify_document_relationships,
     detect_passage_conflicts,
@@ -84,7 +85,13 @@ class GroundedAnswerNodes:
     def understand_query_node(self, state: AnswerWorkflowState) -> dict[str, Any]:
         logs = list(state.get("execution_log", []))
         known_products, known_insurers, known_juris = self.vector_store._collect_known_vocab(
-            ["regulatory_knowledge", "policy_wordings", "customer_information_sheets", "insurance_requirements"]
+            [
+                "regulatory_knowledge",
+                "policy_wordings",
+                "customer_information_sheets",
+                "insurance_requirements",
+                COLLECTION_NAME,
+            ]
         )
         plan: QueryFilterPlan = analyze_query_metadata(
             query=state["question"],
@@ -129,6 +136,7 @@ class GroundedAnswerNodes:
             "policy_wordings",
             "customer_information_sheets",
             "insurance_requirements",
+            COLLECTION_NAME,
         ]
         target_collections = all_collections
         is_pure_reg_query = (

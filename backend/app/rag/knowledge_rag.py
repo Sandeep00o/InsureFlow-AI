@@ -14,7 +14,7 @@ from backend.app.rag.chunking import split_text_with_overlap
 from backend.app.rag.embeddings import EmbeddingProvider, get_embedding_provider
 from backend.app.rag.ingestion import ExtractedPage
 from backend.app.rag.query_understanding import QueryFilterPlan, analyze_query_metadata
-from backend.app.rag.retrieval import get_chroma_client
+from backend.app.rag.retrieval import COLLECTION_NAME, get_chroma_client
 from backend.app.services.classification_service import map_document_type_to_collection
 
 logger = logging.getLogger(__name__)
@@ -27,6 +27,8 @@ KNOWLEDGE_COLLECTIONS: tuple[str, ...] = (
     "industry_statistics",
     "supporting_material",
 )
+UPLOADED_DOCUMENTS_COLLECTION: str = COLLECTION_NAME
+SEARCHABLE_COLLECTIONS: tuple[str, ...] = KNOWLEDGE_COLLECTIONS + (UPLOADED_DOCUMENTS_COLLECTION,)
 
 SOURCE_PRIORITY_BOOST: dict[str, float] = {
     DocumentClassificationType.REGULATORY_LEGISLATION.value: 0.08,
@@ -224,6 +226,17 @@ class KnowledgeVectorStore:
             for name in KNOWLEDGE_COLLECTIONS
         }
 
+    def _get_collection(self, col_name: str):
+        col = self.collections.get(col_name)
+        if col is not None:
+            return col
+        if col_name == UPLOADED_DOCUMENTS_COLLECTION:
+            return self.client.get_or_create_collection(
+                name=UPLOADED_DOCUMENTS_COLLECTION,
+                metadata={"hnsw:space": "cosine"},
+            )
+        return None
+
     def index_document_pages(
         self,
         doc_record: dict[str, Any],
@@ -336,20 +349,24 @@ class KnowledgeVectorStore:
         products: set[str] = set()
         insurers: set[str] = set()
         jurisdictions: set[str] = set()
+        ignored = {"", "unknown", "not specified"}
         for col_name in target_names:
-            col = self.collections.get(col_name)
+            col = self._get_collection(col_name)
             if col is None or col.count() == 0:
                 continue
             raw = col.get(include=["metadatas"])
             for meta in raw.get("metadatas") or []:
                 if not meta:
                     continue
-                if meta.get("product"):
-                    products.add(str(meta["product"]))
-                if meta.get("insurer"):
-                    insurers.add(str(meta["insurer"]))
-                if meta.get("jurisdiction"):
-                    jurisdictions.add(str(meta["jurisdiction"]))
+                prod = str(meta.get("product") or "").strip()
+                if prod.lower() not in ignored:
+                    products.add(prod)
+                ins = str(meta.get("insurer") or "").strip()
+                if ins.lower() not in ignored:
+                    insurers.add(ins)
+                juris = str(meta.get("jurisdiction") or "").strip()
+                if juris.lower() not in ignored:
+                    jurisdictions.add(juris)
         return sorted(products), sorted(insurers), sorted(jurisdictions)
 
     @staticmethod
@@ -410,8 +427,12 @@ class KnowledgeVectorStore:
         include_brochures: bool = False,
         penalize_brochures_when_included: bool = False,
     ) -> KnowledgeChunkHit:
-        dtype = str(meta.get("document_type", ""))
-        ver_status = str(meta.get("verification_status", "unverified"))
+        is_uploaded_col = col_name == UPLOADED_DOCUMENTS_COLLECTION
+        dtype = str(meta.get("document_type") or ("Uploaded insurance document" if is_uploaded_col else ""))
+        ver_status = str(meta.get("verification_status") or "unverified")
+        default_source = "uploaded" if is_uploaded_col else ""
+        default_juris = "unknown" if is_uploaded_col else "India"
+        default_origin = "uploaded" if is_uploaded_col else "real_official"
         boost = SOURCE_PRIORITY_BOOST.get(dtype, 0.0)
         # Conditional brochure priority: when explicitly included, do not artificially penalize brochures
         if (
@@ -430,27 +451,39 @@ class KnowledgeVectorStore:
             collection=col_name,
             chunk_id=str(meta.get("chunk_id", cid)),
             document_id=str(meta.get("document_id", "")),
-            source_id=str(meta.get("source_id", "")),
+            source_id=str(meta.get("source_id") or default_source),
             filename=str(meta.get("filename", "")),
             title=str(meta.get("title") or meta.get("filename") or ""),
             document_type=dtype,
-            insurer=str(meta.get("insurer", "Unknown")),
-            product=str(meta.get("product", "Not specified")),
-            product_uin=str(meta.get("product_uin", "unknown")),
-            jurisdiction=str(meta.get("jurisdiction", "India")),
-            publication_date=str(meta.get("publication_date", "unknown")),
-            effective_date=str(meta.get("effective_date", "unknown")),
-            document_version=str(meta.get("document_version", "unknown")),
+            insurer=str(meta.get("insurer") or "Unknown"),
+            product=str(meta.get("product") or "Not specified"),
+            product_uin=str(meta.get("product_uin") or "unknown"),
+            jurisdiction=str(meta.get("jurisdiction") or default_juris),
+            publication_date=str(meta.get("publication_date") or "unknown"),
+            effective_date=str(meta.get("effective_date") or "unknown"),
+            document_version=str(meta.get("document_version") or "unknown"),
             page_number=int(meta.get("page_number", 1)),
-            section=str(meta.get("section", "General")),
+            section=str(meta.get("section") or "General"),
             verification_status=ver_status,
-            data_origin=str(meta.get("data_origin", "real_official")),
+            data_origin=str(meta.get("data_origin") or default_origin),
             text=str(text),
             context_header=str(meta.get("context_header") or build_chunk_context_header(meta)),
             relevance_score=relevance_score,
             priority_score=priority,
             bm25_score=bm25_score,
         )
+
+    @staticmethod
+    def _passes_negative_filters(
+        hit: KnowledgeChunkHit,
+        include_brochures: bool,
+        exclude_synthetic: bool,
+    ) -> bool:
+        if not include_brochures and hit.document_type == DocumentClassificationType.PRODUCT_BROCHURES.value:
+            return False
+        if exclude_synthetic and hit.data_origin == "synthetic":
+            return False
+        return True
 
     def _run_dense_branch(
         self,
@@ -460,6 +493,8 @@ class KnowledgeVectorStore:
         dense_candidates: int,
         include_brochures: bool,
         penalize_brochures_when_included: bool,
+        uploaded_where_filter: dict[str, Any] | None = None,
+        exclude_synthetic: bool = False,
     ) -> list[KnowledgeChunkHit]:
         """Execute ChromaDB dense semantic retrieval over eligible chunks."""
         if dense_candidates <= 0:
@@ -468,7 +503,7 @@ class KnowledgeVectorStore:
         by_chunk_id: dict[str, KnowledgeChunkHit] = {}
 
         for col_name in target_names:
-            col = self.collections.get(col_name)
+            col = self._get_collection(col_name)
             if col is None:
                 continue
             total_in_col = col.count()
@@ -481,8 +516,9 @@ class KnowledgeVectorStore:
                 "n_results": fetch_n,
                 "include": ["documents", "metadatas", "distances"],
             }
-            if where_filter:
-                query_kwargs["where"] = where_filter
+            active_where = uploaded_where_filter if col_name == UPLOADED_DOCUMENTS_COLLECTION else where_filter
+            if active_where:
+                query_kwargs["where"] = active_where
 
             try:
                 raw = col.query(**query_kwargs)
@@ -506,6 +542,8 @@ class KnowledgeVectorStore:
                     include_brochures=include_brochures,
                     penalize_brochures_when_included=penalize_brochures_when_included,
                 )
+                if not self._passes_negative_filters(hit, include_brochures, exclude_synthetic):
+                    continue
                 existing = by_chunk_id.get(hit.chunk_id)
                 if existing is None or hit.priority_score > existing.priority_score:
                     by_chunk_id[hit.chunk_id] = hit
@@ -523,6 +561,8 @@ class KnowledgeVectorStore:
         use_contextual_bm25: bool,
         include_brochures: bool,
         penalize_brochures_when_included: bool,
+        uploaded_where_filter: dict[str, Any] | None = None,
+        exclude_synthetic: bool = False,
     ) -> list[KnowledgeChunkHit]:
         """Execute Okapi BM25 sparse retrieval over the exact same eligible chunks."""
         if bm25_candidates <= 0:
@@ -530,12 +570,13 @@ class KnowledgeVectorStore:
 
         eligible_by_chunk_id: dict[str, tuple[str, str, dict[str, Any]]] = {}
         for col_name in target_names:
-            col = self.collections.get(col_name)
+            col = self._get_collection(col_name)
             if col is None or col.count() == 0:
                 continue
             get_kwargs: dict[str, Any] = {"include": ["documents", "metadatas"]}
-            if where_filter:
-                get_kwargs["where"] = where_filter
+            active_where = uploaded_where_filter if col_name == UPLOADED_DOCUMENTS_COLLECTION else where_filter
+            if active_where:
+                get_kwargs["where"] = active_where
             try:
                 raw = col.get(**get_kwargs)
             except Exception as exc:
@@ -548,6 +589,18 @@ class KnowledgeVectorStore:
                 raw.get("metadatas") or [],
             ):
                 safe_meta = meta or {}
+                if col_name == UPLOADED_DOCUMENTS_COLLECTION:
+                    tmp_hit = self._make_hit(
+                        col_name=col_name,
+                        cid=cid,
+                        text=str(text),
+                        meta=safe_meta,
+                        relevance_score=0.0,
+                        include_brochures=include_brochures,
+                        penalize_brochures_when_included=penalize_brochures_when_included,
+                    )
+                    if not self._passes_negative_filters(tmp_hit, include_brochures, exclude_synthetic):
+                        continue
                 stable_cid = str(safe_meta.get("chunk_id", cid))
                 if stable_cid not in eligible_by_chunk_id:
                     eligible_by_chunk_id[stable_cid] = (col_name, str(text), safe_meta)
@@ -651,6 +704,8 @@ class KnowledgeVectorStore:
         penalize_brochures: bool,
         max_chunks_per_doc: int | None,
         versions_requested: list[str] | None,
+        uploaded_where_filter: dict[str, Any] | None = None,
+        exclude_synthetic: bool = False,
     ) -> tuple[list[KnowledgeChunkHit], dict[str, Any]]:
         if not hybrid_active:
             dense_hits = self._run_dense_branch(
@@ -660,6 +715,8 @@ class KnowledgeVectorStore:
                 dense_candidates=max(final_top_k * 2, dense_n),
                 include_brochures=include_brochures,
                 penalize_brochures_when_included=penalize_brochures,
+                uploaded_where_filter=uploaded_where_filter,
+                exclude_synthetic=exclude_synthetic,
             )
             deduped: list[KnowledgeChunkHit] = []
             seen: set[str] = set()
@@ -697,6 +754,8 @@ class KnowledgeVectorStore:
             dense_candidates=dense_n,
             include_brochures=include_brochures,
             penalize_brochures_when_included=penalize_brochures,
+            uploaded_where_filter=uploaded_where_filter,
+            exclude_synthetic=exclude_synthetic,
         )
         bm25_hits = self._run_bm25_branch(
             query=query,
@@ -706,6 +765,8 @@ class KnowledgeVectorStore:
             use_contextual_bm25=use_contextual_bm25,
             include_brochures=include_brochures,
             penalize_brochures_when_included=penalize_brochures,
+            uploaded_where_filter=uploaded_where_filter,
+            exclude_synthetic=exclude_synthetic,
         )
 
         dense_by_id = {h.chunk_id: h for h in dense_hits}
@@ -880,7 +941,7 @@ class KnowledgeVectorStore:
                 "retrieval_logs": {"dense_branch": [], "bm25_branch": [], "fused_ranking": []},
             }
 
-        target_names = collections or list(KNOWLEDGE_COLLECTIONS)
+        target_names = collections or list(SEARCHABLE_COLLECTIONS)
 
         # Phase 4: Conservative query-aware metadata extraction (explicit caller args always win)
         plan = QueryFilterPlan()
@@ -933,6 +994,19 @@ class KnowledgeVectorStore:
             exclude_synthetic=exclude_synthetic,
             include_brochures=eff_include_brochures,
         )
+        uploaded_where_filter = self._build_where_filter(
+            jurisdiction=eff_jurisdiction,
+            insurer=eff_insurer,
+            product=eff_product,
+            product_uin=eff_uin,
+            document_version=eff_version,
+            versions_requested=eff_versions_req,
+            document_type=eff_doc_type,
+            document_id=document_id,
+            data_origin=data_origin,
+            exclude_synthetic=False,
+            include_brochures=True,
+        )
 
         final_hits, logs = self._execute_retrieval_pass(
             query=query,
@@ -949,6 +1023,8 @@ class KnowledgeVectorStore:
             penalize_brochures=penalize_brochures,
             max_chunks_per_doc=div_limit,
             versions_requested=eff_versions_req,
+            uploaded_where_filter=uploaded_where_filter,
+            exclude_synthetic=exclude_synthetic,
         )
 
         # Unfiltered fallback: if query-inferred filters produced 0 results, fall back to caller-only filters
@@ -978,6 +1054,18 @@ class KnowledgeVectorStore:
                 exclude_synthetic=exclude_synthetic,
                 include_brochures=include_brochures,
             )
+            caller_uploaded_where = self._build_where_filter(
+                jurisdiction=jurisdiction,
+                insurer=insurer,
+                product=product,
+                product_uin=product_uin,
+                document_version=document_version,
+                document_type=document_type,
+                document_id=document_id,
+                data_origin=data_origin,
+                exclude_synthetic=False,
+                include_brochures=True,
+            )
             final_hits, logs = self._execute_retrieval_pass(
                 query=query,
                 target_names=target_names,
@@ -993,6 +1081,8 @@ class KnowledgeVectorStore:
                 penalize_brochures=penalize_brochures,
                 max_chunks_per_doc=div_limit,
                 versions_requested=None,
+                uploaded_where_filter=caller_uploaded_where,
+                exclude_synthetic=exclude_synthetic,
             )
             applied_filters = {}
 

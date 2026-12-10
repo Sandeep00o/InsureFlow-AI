@@ -311,11 +311,32 @@ class MockGeminiService:
                 insufficient_evidence=True,
             )
 
+        # Refuse unsupported answers when retrieved chunks share no content terms with the question
+        stop = {
+            "what", "when", "where", "which", "this", "that", "does", "with", "from", "under",
+            "about", "policy", "insurance", "coverage", "limit", "waiting", "period",
+        }
+        q_tokens = {t for t in re.findall(r"[a-z0-9]{4,}", question.lower()) if t not in stop}
+        ev_text = " ".join(
+            f"{e.get('document_title', '')} {e.get('source_excerpt', '')}" for e in evidence_payload
+        ).lower()
+        ev_tokens = set(re.findall(r"[a-z0-9]{4,}", ev_text))
+        if q_tokens and not (q_tokens & ev_tokens):
+            return GroundedAnswerLLM(
+                answer_summary="Insufficient evidence in retrieved documents to answer this question.",
+                claims=[],
+                missing_information=list(missing_info) or [
+                    "Retrieved passages do not contain information addressing the requested topic."
+                ],
+                limitations=list(limitations),
+                insufficient_evidence=True,
+            )
+
         # Default grounded mock: construct factual claims directly from supplied excerpts
         claims: list[GroundedClaimLLM] = []
         for idx, ev in enumerate(evidence_payload[:2], start=1):
             excerpt = ev["source_excerpt"]
-            snippet = excerpt.split("\n")[0][:180]
+            snippet = re.sub(r"\s+", " ", excerpt).strip()[:180]
             claims.append(
                 GroundedClaimLLM(
                     claim_id=f"CLM-{idx:03d}",

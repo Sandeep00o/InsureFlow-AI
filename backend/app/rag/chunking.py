@@ -1,6 +1,6 @@
 """Text chunking with configurable chunk size, overlap, and page metadata."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from backend.app.rag.ingestion import ExtractedPage
 
 
@@ -12,15 +12,23 @@ class DocumentChunk:
     page_number: int
     chunk_index: int
     text: str
+    extra_metadata: dict[str, str | int] = field(default_factory=dict)
 
     def to_metadata(self) -> dict[str, str | int]:
-        return {
-            "chunk_id": self.chunk_id,
-            "document_id": self.document_id,
-            "filename": self.filename,
-            "page_number": self.page_number,
-            "chunk_index": self.chunk_index,
-        }
+        meta: dict[str, str | int] = {}
+        for key, val in self.extra_metadata.items():
+            if val is not None:
+                meta[key] = val
+        meta.update(
+            {
+                "chunk_id": self.chunk_id,
+                "document_id": self.document_id,
+                "filename": self.filename,
+                "page_number": self.page_number,
+                "chunk_index": self.chunk_index,
+            }
+        )
+        return meta
 
 
 def split_text_with_overlap(
