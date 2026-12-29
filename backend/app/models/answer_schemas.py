@@ -121,12 +121,12 @@ class GroundedAnswer(BaseModel):
 
 class AnswerQuestionRequest(BaseModel):
     question: str = Field(..., min_length=3, max_length=1000)
-    insurer: str | None = None
-    product: str | None = None
-    product_uin: str | None = None
-    document_version: str | None = None
-    jurisdiction: str | None = None
-    document_type: str | None = None
-    data_origin: str | None = None
+    insurer: str | None = Field(default=None, max_length=120)
+    product: str | None = Field(default=None, max_length=160)
+    product_uin: str | None = Field(default=None, max_length=64)
+    document_version: str | None = Field(default=None, max_length=32)
+    jurisdiction: str | None = Field(default=None, max_length=64)
+    document_type: str | None = Field(default=None, max_length=80)
+    data_origin: str | None = Field(default=None, max_length=32)
     include_brochures: bool = False
     top_k: int = Field(default=5, ge=1, le=15)

@@ -3,7 +3,14 @@
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from backend.app.api.dependencies import get_evaluation_service, get_knowledge_service
+from backend.app.api.dependencies import (
+    get_evaluation_service,
+    get_knowledge_service,
+    rate_limit_reads,
+    rate_limit_writes,
+    require_roles,
+)
+from backend.app.services.auth_service import AuthenticatedUser, UserRole
 from backend.app.services.evaluation_service import EvaluationService
 from backend.app.services.knowledge_service import KnowledgeService
 
@@ -17,6 +24,7 @@ class RunEvaluationRequest(BaseModel):
 
 @router.get("/evaluation/summary")
 def get_evaluation_summary(
+    _rl: None = Depends(rate_limit_reads),
     service: EvaluationService = Depends(get_evaluation_service),
 ):
     """Get evaluation dataset size and latest benchmark run metrics."""
@@ -26,9 +34,11 @@ def get_evaluation_summary(
 @router.post("/evaluation/run")
 def run_evaluation(
     payload: RunEvaluationRequest | None = None,
+    _: AuthenticatedUser = Depends(require_roles(UserRole.ADMIN)),
+    _rl: None = Depends(rate_limit_writes),
     service: EvaluationService = Depends(get_evaluation_service),
 ):
-    """Run the 52-case insurance knowledge evaluation suite and persist metrics."""
+    """Run the 52-case insurance knowledge evaluation suite and persist metrics (admin only)."""
     req = payload or RunEvaluationRequest()
     return service.run_evaluation(
         top_k=req.top_k,
@@ -43,6 +53,7 @@ def get_evaluation_results(
     passed_only: bool | None = None,
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    _rl: None = Depends(rate_limit_reads),
     service: EvaluationService = Depends(get_evaluation_service),
 ):
     """Get paginated per-case evaluation results."""
@@ -58,6 +69,7 @@ def get_evaluation_results(
 
 @router.get("/data-quality/summary")
 def get_data_quality_summary(
+    _rl: None = Depends(rate_limit_reads),
     service: KnowledgeService = Depends(get_knowledge_service),
 ):
     """Return live data quality metrics (duplicates, failures, missing dates, unverified counts, conflicts)."""

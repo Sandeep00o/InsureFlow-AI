@@ -2,7 +2,12 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from backend.app.api.dependencies import get_analysis_service
+from backend.app.api.dependencies import (
+    get_analysis_service,
+    rate_limit_heavy_ai,
+    rate_limit_reads,
+    require_roles,
+)
 from backend.app.models.schemas import (
     AnalysisDetailResponse,
     AnalysisRunRequest,
@@ -10,6 +15,7 @@ from backend.app.models.schemas import (
     RequirementRecord,
 )
 from backend.app.services.analysis_service import AnalysisNotFoundError, AnalysisService
+from backend.app.services.auth_service import AuthenticatedUser, UserRole
 from backend.app.services.document_service import DocumentNotFoundError, DocumentValidationError
 from backend.app.services.llm_service import (
     AIConfigurationError,
@@ -22,7 +28,10 @@ router = APIRouter(prefix="/api/analysis", tags=["Analysis"])
 
 
 @router.get("")
-def list_analyses(service: AnalysisService = Depends(get_analysis_service)):
+def list_analyses(
+    _rl: None = Depends(rate_limit_reads),
+    service: AnalysisService = Depends(get_analysis_service),
+):
     """List all workflow analyses."""
     return {"analyses": service.list_analyses()}
 
@@ -31,6 +40,8 @@ def list_analyses(service: AnalysisService = Depends(get_analysis_service)):
 def run_analysis(
     document_id: str,
     payload: AnalysisRunRequest | None = None,
+    _: AuthenticatedUser = Depends(require_roles(UserRole.REVIEWER, UserRole.ADMIN)),
+    _rl: None = Depends(rate_limit_heavy_ai),
     service: AnalysisService = Depends(get_analysis_service),
 ):
     """Run the LangGraph requirement extraction, RAG, validation, and recommendation workflow."""
@@ -57,6 +68,7 @@ def run_analysis(
 @router.get("/{analysis_id}", response_model=AnalysisDetailResponse)
 def get_analysis(
     analysis_id: str,
+    _rl: None = Depends(rate_limit_reads),
     service: AnalysisService = Depends(get_analysis_service),
 ):
     """Get LangGraph workflow execution state, logs, and missing information."""
@@ -69,6 +81,7 @@ def get_analysis(
 @router.get("/{analysis_id}/requirements", response_model=list[RequirementRecord])
 def get_analysis_requirements(
     analysis_id: str,
+    _rl: None = Depends(rate_limit_reads),
     service: AnalysisService = Depends(get_analysis_service),
 ):
     """Get structured requirements extracted during an analysis."""
@@ -81,6 +94,7 @@ def get_analysis_requirements(
 @router.get("/{analysis_id}/recommendations", response_model=list[RecommendationRecord])
 def get_analysis_recommendations(
     analysis_id: str,
+    _rl: None = Depends(rate_limit_reads),
     service: AnalysisService = Depends(get_analysis_service),
 ):
     """Get AI-generated configuration recommendations for an analysis."""

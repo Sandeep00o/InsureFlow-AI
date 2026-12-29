@@ -235,29 +235,46 @@ Data directories (`./data`) are mounted as a persistent volume so uploaded PDFs,
 With the server running on `http://localhost:8000` and `GEMINI_API_KEY` configured:
 
 ```bash
-# 1. Check health
+# 1. Check health (public) and bootstrap an admin account if needed
+.venv/bin/python -m backend.app.services.auth_service --username admin --role admin
 curl -s http://localhost:8000/health | python3 -m json.tool
 
-# 2. Generate and upload synthetic insurance PDF
+# 2. Authenticate (stores HttpOnly PyJWT session cookie in cookies.txt)
+curl -s -c cookies.txt -X POST http://localhost:8000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"YOUR_ADMIN_PASSWORD"}' | python3 -m json.tool
+
+# 3. Generate and upload synthetic insurance PDF
 .venv/bin/python sample_data/generate_sample_pdfs.py
-DOC_ID=$(curl -s -F "file=@sample_data/commercial_auto_requirements.pdf" http://localhost:8000/api/documents/upload | python3 -c "import sys, json; print(json.load(sys.stdin)['id'])")
+DOC_ID=$(curl -s -b cookies.txt -F "file=@sample_data/commercial_auto_requirements.pdf" http://localhost:8000/api/documents/upload | python3 -c "import sys, json; print(json.load(sys.stdin)['id'])")
 echo "Uploaded Document ID: $DOC_ID"
 
-# 3. Ingest into ChromaDB and test semantic RAG search
-curl -s -X POST "http://localhost:8000/api/documents/$DOC_ID/ingest" | python3 -m json.tool
+# 4. Ingest into ChromaDB and test semantic RAG search
+curl -s -b cookies.txt -X POST "http://localhost:8000/api/documents/$DOC_ID/ingest" | python3 -m json.tool
 curl -s "http://localhost:8000/api/documents/$DOC_ID/search?query=telematics+discount&top_k=2" | python3 -m json.tool
 
-# 4. Run LangGraph AI Analysis
-ANALYSIS_ID=$(curl -s -X POST "http://localhost:8000/api/analysis/$DOC_ID/run" | python3 -c "import sys, json; print(json.load(sys.stdin)['id'])")
+# 5. Run LangGraph AI Analysis
+ANALYSIS_ID=$(curl -s -b cookies.txt -X POST "http://localhost:8000/api/analysis/$DOC_ID/run" | python3 -c "import sys, json; print(json.load(sys.stdin)['id'])")
 echo "Analysis ID: $ANALYSIS_ID"
 
-# 5. Review and approve recommendations
+# 6. Review and approve recommendations (reviewer identity enforced by session)
 REC_ID=$(curl -s "http://localhost:8000/api/analysis/$ANALYSIS_ID/recommendations" | python3 -c "import sys, json; print(json.load(sys.stdin)[0]['id'])")
-curl -s -X POST "http://localhost:8000/api/recommendations/$REC_ID/approve" \
+curl -s -b cookies.txt -X POST "http://localhost:8000/api/recommendations/$REC_ID/approve" \
   -H "Content-Type: application/json" \
-  -d '{"reviewer":"Lead Analyst","notes":"Verified against underwriting guide"}' | python3 -m json.tool
+  -d '{"notes":"Verified against underwriting guide"}' | python3 -m json.tool
 
-# 6. Fetch Final Report & Audit Trail
+# 7. Fetch Final Report & Audit Trail
 curl -s "http://localhost:8000/api/reports/$ANALYSIS_ID" | python3 -m json.tool
 curl -s "http://localhost:8000/api/audit" | python3 -m json.tool
 ```
+
+---
+
+## Security, Authentication & Rate Limiting
+
+- **Public Portfolio Demo**: All read-only endpoints and `POST /api/knowledge/answer` (`ALLOW_PUBLIC_DEMO_QA=true`) work without sign-in so visitors/recruiters can explore the dashboard and run Grounded Q&A immediately, bounded by strict per-IP rate limits (`RATE_LIMIT_QA_PER_MINUTE=6`, `RATE_LIMIT_QA_PER_HOUR=30`, `RATE_LIMIT_QA_DUPLICATE_COOLDOWN_SECONDS=10`).
+- **PyJWT + `HttpOnly` Cookies**: Authentication uses `PyJWT` (`HS256`) stored in `HttpOnly` cookies (never persisted in `localStorage`) with `SameSite`, `Secure` (auto-enabled when `APP_ENV=production`), CSRF origin validation, scrypt password hashing, and SQLite `revoked_tokens` revocation on `/api/auth/logout`.
+- **Admin Bootstrap**:
+  - **Option A (CLI, recommended locally/Render shell)**: `.venv/bin/python -m backend.app.services.auth_service --username admin --role admin` (prompts interactively via `getpass`).
+  - **Option B (Startup Env Vars)**: Set `AUTH_SECRET_KEY`, `AUTH_BOOTSTRAP_ADMIN_USERNAME`, and `AUTH_BOOTSTRAP_ADMIN_PASSWORD` before boot, then clear `AUTH_BOOTSTRAP_ADMIN_PASSWORD` once provisioned.
+- **Rate Limiter Scope**: Uses a bounded LRU in-memory sliding-window limiter (`RATE_LIMIT_MAX_TRACKED_KEYS=10000`) tailored for single-worker Render Free deployment (`--workers 1`). Rate-limit counters reset on container restart and are not shared across multiple processes/instances (a multi-worker or horizontally scaled deployment requires Redis or another shared backend).

@@ -375,6 +375,22 @@ def init_db(db_path: str | None = None) -> None:
                 evidence_json TEXT NOT NULL,
                 FOREIGN KEY (answer_id) REFERENCES grounded_answers(answer_id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS users (
+                user_id TEXT PRIMARY KEY,
+                username TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS revoked_tokens (
+                jti TEXT PRIMARY KEY,
+                expires_at INTEGER NOT NULL,
+                revoked_at TEXT NOT NULL
+            );
             """
         )
 

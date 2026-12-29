@@ -13,6 +13,7 @@ from backend.app.api.dependencies import (
     get_analysis_service,
     get_answer_service,
     get_approval_service,
+    get_auth_service,
     get_document_service,
     get_evaluation_service,
     get_knowledge_service,
@@ -22,6 +23,8 @@ from backend.app.api.dependencies import (
 from backend.app.config import Settings, get_settings
 from backend.app.database.database import init_db
 from backend.app.main import app
+from backend.app.services.auth_service import AuthService, UserRole
+from backend.app.services.rate_limiter import get_rate_limiter
 from backend.app.models.answer_schemas import GroundedAnswerLLM, GroundedClaimLLM
 from backend.app.models.knowledge_schemas import (
     CoverageItemLLM,
@@ -392,7 +395,15 @@ def test_env(tmp_path, monkeypatch):
     monkeypatch.setenv("CHROMA_PATH", str(chroma_dir))
     monkeypatch.setenv("UPLOAD_DIR", str(upload_dir))
     monkeypatch.setenv("KNOWLEDGE_DIR", str(knowledge_dir))
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-only-stage2-jwt-secret-key-32-bytes")
+    monkeypatch.setenv("RATE_LIMIT_QA_PER_MINUTE", "100")
+    monkeypatch.setenv("RATE_LIMIT_QA_PER_HOUR", "500")
+    monkeypatch.setenv("RATE_LIMIT_QA_DUPLICATE_COOLDOWN_SECONDS", "0")
+    monkeypatch.setenv("RATE_LIMIT_WRITES_PER_MINUTE", "200")
+    monkeypatch.setenv("RATE_LIMIT_HEAVY_AI_PER_MINUTE", "100")
+    monkeypatch.setenv("RATE_LIMIT_READS_PER_MINUTE", "500")
     get_settings.cache_clear()
+    get_rate_limiter().reset()
 
     settings = Settings(
         GEMINI_API_KEY="",
@@ -401,9 +412,24 @@ def test_env(tmp_path, monkeypatch):
         UPLOAD_DIR=str(upload_dir),
         KNOWLEDGE_DIR=str(knowledge_dir),
         SOURCE_RATE_LIMIT_SECONDS=0.0,
+        AUTH_SECRET_KEY="test-only-stage2-jwt-secret-key-32-bytes",
+        RATE_LIMIT_QA_PER_MINUTE=100,
+        RATE_LIMIT_QA_PER_HOUR=500,
+        RATE_LIMIT_QA_DUPLICATE_COOLDOWN_SECONDS=0,
+        RATE_LIMIT_WRITES_PER_MINUTE=200,
+        RATE_LIMIT_HEAVY_AI_PER_MINUTE=100,
+        RATE_LIMIT_READS_PER_MINUTE=500,
     )
     settings.ensure_directories()
     init_db(str(db_file))
+
+    auth_svc = AuthService(settings=settings, db_path=str(db_file))
+    admin_pw = "TestAdmin#2026"
+    reviewer_pw = "TestReviewer#2026"
+    viewer_pw = "TestViewer#2026"
+    admin_user = auth_svc.create_user("test-admin", admin_pw, role=UserRole.ADMIN)
+    reviewer_user = auth_svc.create_user("test-reviewer", reviewer_pw, role=UserRole.REVIEWER)
+    viewer_user = auth_svc.create_user("test-viewer", viewer_pw, role=UserRole.VIEWER)
 
     embedder = DeterministicHashEmbedder()
     vector_store = VectorStore(chroma_path=str(chroma_dir), embedder=embedder)
@@ -442,6 +468,7 @@ def test_env(tmp_path, monkeypatch):
         db_path=str(db_file),
     )
 
+    app.dependency_overrides[get_auth_service] = lambda: auth_svc
     app.dependency_overrides[get_document_service] = lambda: doc_svc
     app.dependency_overrides[get_analysis_service] = lambda: analysis_svc
     app.dependency_overrides[get_approval_service] = lambda: approval_svc
@@ -452,8 +479,16 @@ def test_env(tmp_path, monkeypatch):
     app.dependency_overrides[get_answer_service] = lambda: answer_svc
 
     client = TestClient(app)
+    login_resp = client.post(
+        "/api/auth/login",
+        json={"username": "test-admin", "password": admin_pw},
+    )
+    assert login_resp.status_code == 200
+    anon_client = TestClient(app)
+
     yield {
         "client": client,
+        "anon_client": anon_client,
         "settings": settings,
         "db_path": str(db_file),
         "chroma_dir": str(chroma_dir),
@@ -463,6 +498,10 @@ def test_env(tmp_path, monkeypatch):
         "knowledge_vs": knowledge_vs,
         "embedder": embedder,
         "mock_llm": mock_llm,
+        "auth_service": auth_svc,
+        "admin_creds": {"username": "test-admin", "password": admin_pw, **admin_user},
+        "reviewer_creds": {"username": "test-reviewer", "password": reviewer_pw, **reviewer_user},
+        "viewer_creds": {"username": "test-viewer", "password": viewer_pw, **viewer_user},
         "doc_service": doc_svc,
         "analysis_service": analysis_svc,
         "approval_service": approval_svc,
@@ -473,5 +512,6 @@ def test_env(tmp_path, monkeypatch):
         "answer_service": answer_svc,
     }
 
+    get_rate_limiter().reset()
     app.dependency_overrides.clear()
     get_settings.cache_clear()

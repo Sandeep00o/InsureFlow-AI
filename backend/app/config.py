@@ -58,6 +58,46 @@ class Settings(BaseSettings):
     EMBEDDING_BATCH_SIZE: int = 16
     EMBEDDING_UNLOAD_AFTER_USE: bool = False
 
+    # Stage 2 Security, Authentication & Rate-Limiting Settings
+    AUTH_SECRET_KEY: str = ""
+    AUTH_TOKEN_TTL_MINUTES: int = 60
+    AUTH_COOKIE_NAME: str = "insureflow_session"
+    AUTH_COOKIE_SAMESITE: str = "lax"
+    AUTH_COOKIE_SECURE: bool | None = None
+    AUTH_BOOTSTRAP_ADMIN_USERNAME: str = ""
+    AUTH_BOOTSTRAP_ADMIN_PASSWORD: str = ""
+    ALLOW_PUBLIC_DEMO_QA: bool = True
+    EXPOSE_API_DOCS: bool | None = None
+    CORS_ORIGINS: list[str] = []
+    TRUST_PROXY_HEADERS: bool = False
+    MAX_JSON_BODY_BYTES: int = 262144
+
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_MAX_TRACKED_KEYS: int = 10000
+    RATE_LIMIT_QA_PER_MINUTE: int = 6
+    RATE_LIMIT_QA_PER_HOUR: int = 30
+    RATE_LIMIT_QA_DUPLICATE_COOLDOWN_SECONDS: int = 10
+    RATE_LIMIT_HEAVY_AI_PER_MINUTE: int = 4
+    RATE_LIMIT_WRITES_PER_MINUTE: int = 20
+    RATE_LIMIT_AUTH_PER_MINUTE: int = 10
+    RATE_LIMIT_READS_PER_MINUTE: int = 120
+
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV.strip().lower() == "production"
+
+    @property
+    def docs_enabled(self) -> bool:
+        if self.EXPOSE_API_DOCS is not None:
+            return bool(self.EXPOSE_API_DOCS)
+        return not self.is_production
+
+    @property
+    def cookie_secure(self) -> bool:
+        if self.AUTH_COOKIE_SECURE is not None:
+            return bool(self.AUTH_COOKIE_SECURE)
+        return self.is_production
+
     @property
     def is_ai_configured(self) -> bool:
         """Return True if a non-empty Gemini API key is configured."""

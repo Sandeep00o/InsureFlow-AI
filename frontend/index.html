@@ -31,8 +31,10 @@
         <button class="nav-item" data-section="quality">Data Quality</button>
       </nav>
       <div class="sidebar-footer">
+        <div id="auth-session-pill" class="health-pill health-unknown">Public Demo (Read-Only + Q&amp;A)</div>
+        <button type="button" id="auth-toggle-btn" class="btn btn-secondary btn-sm" style="width:100%;">Reviewer / Admin Sign In</button>
         <div id="health-indicator" class="health-pill health-unknown">Checking system...</div>
-        <a href="/docs" target="_blank" rel="noopener noreferrer" class="swagger-link">API Docs (Swagger)</a>
+        <a id="swagger-docs-link" href="/docs" target="_blank" rel="noopener noreferrer" class="swagger-link">API Docs (Swagger)</a>
       </div>
     </aside>
 
@@ -764,6 +766,33 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-card card">
+      <div class="card-header">
+        <div>
+          <h2 id="auth-modal-title">Reviewer / Admin Sign In</h2>
+          <span class="muted">HttpOnly cookie session for protected uploads, approvals, and admin actions</span>
+        </div>
+        <button type="button" id="auth-modal-close-btn" class="btn btn-secondary btn-sm">Close</button>
+      </div>
+      <form id="auth-login-form" class="cards-stack">
+        <div class="field-group">
+          <label for="auth-username-input">Username</label>
+          <input type="text" id="auth-username-input" autocomplete="username" required minlength="3" maxlength="64" placeholder="admin or reviewer" />
+        </div>
+        <div class="field-group">
+          <label for="auth-password-input">Password</label>
+          <input type="password" id="auth-password-input" autocomplete="current-password" required maxlength="256" placeholder="Enter password" />
+        </div>
+        <div id="auth-login-error" class="alert alert-danger hidden" role="alert"></div>
+        <div class="controls-row" style="justify-content:flex-end;">
+          <button type="button" id="auth-cancel-btn" class="btn btn-secondary">Continue as Public Demo</button>
+          <button type="submit" id="auth-submit-btn" class="btn btn-primary">Sign In</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <script src="/static/js/app.js"></script>

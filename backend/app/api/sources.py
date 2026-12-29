@@ -2,11 +2,17 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from backend.app.api.dependencies import get_source_service
+from backend.app.api.dependencies import (
+    get_source_service,
+    rate_limit_reads,
+    rate_limit_writes,
+    require_roles,
+)
 from backend.app.models.knowledge_schemas import (
     ManualURLImportRequest,
     SourceCreateRequest,
 )
+from backend.app.services.auth_service import AuthenticatedUser, UserRole
 from backend.app.services.source_service import (
     SourceDownloadError,
     SourceNotFoundError,
@@ -18,7 +24,10 @@ router = APIRouter(prefix="/api/sources", tags=["Knowledge Sources"])
 
 
 @router.get("")
-def list_sources(service: SourceService = Depends(get_source_service)):
+def list_sources(
+    _rl: None = Depends(rate_limit_reads),
+    service: SourceService = Depends(get_source_service),
+):
     """List registered official regulatory and insurer sources."""
     sources = service.list_sources()
     return {"sources": sources, "total": len(sources)}
@@ -27,9 +36,11 @@ def list_sources(service: SourceService = Depends(get_source_service)):
 @router.post("", status_code=status.HTTP_201_CREATED)
 def register_source(
     payload: SourceCreateRequest,
+    _: AuthenticatedUser = Depends(require_roles(UserRole.ADMIN)),
+    _rl: None = Depends(rate_limit_writes),
     service: SourceService = Depends(get_source_service),
 ):
-    """Register a new allowlist-verified official insurance source."""
+    """Register a new allowlist-verified official insurance source (admin only)."""
     try:
         return service.register_source(**payload.model_dump())
     except SourceSecurityError as exc:
@@ -41,9 +52,11 @@ def register_source(
 @router.post("/{source_id}/discover")
 def discover_source(
     source_id: str,
+    _: AuthenticatedUser = Depends(require_roles(UserRole.ADMIN)),
+    _rl: None = Depends(rate_limit_writes),
     service: SourceService = Depends(get_source_service),
 ):
-    """Discover downloadable insurance documents from an official source page."""
+    """Discover downloadable insurance documents from an official source page (admin only)."""
     try:
         return service.discover_source_documents(source_id)
     except SourceNotFoundError as exc:
@@ -58,9 +71,11 @@ def discover_source(
 def sync_source(
     source_id: str,
     max_documents: int = Query(default=3, ge=1, le=10),
+    _: AuthenticatedUser = Depends(require_roles(UserRole.ADMIN)),
+    _rl: None = Depends(rate_limit_writes),
     service: SourceService = Depends(get_source_service),
 ):
-    """Discover and download up to max_documents validated PDFs from an official source."""
+    """Discover and download up to max_documents validated PDFs from an official source (admin only)."""
     try:
         return service.sync_source(source_id, max_documents=max_documents)
     except SourceNotFoundError as exc:
@@ -75,6 +90,8 @@ def sync_source(
 def manual_import_url(
     source_id: str,
     payload: ManualURLImportRequest,
+    _: AuthenticatedUser = Depends(require_roles(UserRole.ADMIN)),
+    _rl: None = Depends(rate_limit_writes),
     service: SourceService = Depends(get_source_service),
 ):
     """Manually import a specific allowlisted official PDF URL under a registered source."""

@@ -45,12 +45,21 @@ class ScenarioType(str, Enum):
     CONFLICTING = "conflicting_rules"
 
 
+class AuthUserSummary(BaseModel):
+    user_id: str
+    username: str
+    role: str
+
+
 class HealthResponse(BaseModel):
     status: str
     app_env: str
     ai_configured: bool
     gemini_model: str
     message: str
+    auth_user: AuthUserSummary | None = None
+    public_demo_qa_enabled: bool = True
+    docs_enabled: bool = True
 
 
 class ErrorResponse(BaseModel):

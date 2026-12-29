@@ -93,11 +93,15 @@ async function apiFetch(url, options = {}) {
   }
 
   const reqPromise = (async () => {
-    const response = await fetch(url, options);
+    const response = await fetch(url, { credentials: "same-origin", ...options });
     const contentType = response.headers.get("content-type") || "";
     const data = contentType.includes("application/json") ? await response.json() : null;
     if (!response.ok) {
       const msg = (data && data.detail) || `Request failed (${response.status})`;
+      if (response.status === 401 && url !== "/api/auth/login") {
+        updateAuthUI(null);
+        openAuthModal(msg);
+      }
       throw new Error(msg);
     }
     return data;
@@ -286,14 +290,85 @@ async function invalidateAfterMutation({ resources = [], sections = [], reloadAc
   }
 }
 
+function updateAuthUI(user) {
+  state.currentUser = user || null;
+  const pill = document.getElementById("auth-session-pill");
+  const toggleBtn = document.getElementById("auth-toggle-btn");
+  const reviewerInput = document.getElementById("reviewer-name-input");
+
+  if (user && user.username) {
+    if (pill) {
+      pill.textContent = `Signed in: ${user.username} (${user.role})`;
+      pill.className = "health-pill health-ok";
+    }
+    if (toggleBtn) toggleBtn.textContent = "Sign Out";
+    if (reviewerInput) {
+      reviewerInput.value = user.username;
+      reviewerInput.readOnly = true;
+      reviewerInput.title = "Reviewer identity is enforced server-side from your authenticated session.";
+    }
+  } else {
+    if (pill) {
+      pill.textContent = "Public Demo (Read-Only + Q&A)";
+      pill.className = "health-pill health-unknown";
+    }
+    if (toggleBtn) toggleBtn.textContent = "Reviewer / Admin Sign In";
+    if (reviewerInput) {
+      reviewerInput.readOnly = false;
+      reviewerInput.title = "";
+    }
+  }
+}
+
+function openAuthModal(prefillError = "") {
+  const modal = document.getElementById("auth-modal");
+  const errEl = document.getElementById("auth-login-error");
+  if (!modal) return;
+  if (errEl) {
+    if (prefillError) {
+      errEl.textContent = prefillError;
+      errEl.classList.remove("hidden");
+    } else {
+      errEl.classList.add("hidden");
+      errEl.textContent = "";
+    }
+  }
+  modal.classList.remove("hidden");
+  document.getElementById("auth-username-input")?.focus();
+}
+
+function closeAuthModal() {
+  const modal = document.getElementById("auth-modal");
+  const pwEl = document.getElementById("auth-password-input");
+  if (pwEl) pwEl.value = "";
+  if (modal) modal.classList.add("hidden");
+}
+
+async function handleLogout() {
+  try {
+    await apiFetch("/api/auth/logout", { method: "POST" });
+  } catch (err) {
+    // Clear UI session state even if session already expired
+  }
+  updateAuthUI(null);
+  delete state.resources.health;
+  state.dirtyResources.add("health");
+  showToast("Signed out cleanly.");
+}
+
 async function loadHealth({ force = false } = {}) {
   const token = nextRequestToken("health");
   const pill = document.getElementById("health-indicator");
   const banner = document.getElementById("ai-warning-banner");
   const evalLiveBadge = document.getElementById("eval-live-status-badge");
+  const docsLink = document.getElementById("swagger-docs-link");
   try {
     const data = await fetchResource("health", "/health", { force });
     if (!isLatestToken("health", token)) return false;
+    updateAuthUI(data.auth_user || null);
+    if (docsLink) {
+      docsLink.classList.toggle("hidden", data.docs_enabled === false);
+    }
     if (data.ai_configured) {
       pill.textContent = `AI Ready (${data.gemini_model})`;
       pill.className = "health-pill health-ok";
@@ -1546,6 +1621,52 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("refresh-all-btn").addEventListener("click", refreshAll);
+
+  const authToggleBtn = document.getElementById("auth-toggle-btn");
+  if (authToggleBtn) {
+    authToggleBtn.addEventListener("click", () => {
+      if (state.currentUser) handleLogout();
+      else openAuthModal();
+    });
+  }
+  document.getElementById("auth-modal-close-btn")?.addEventListener("click", closeAuthModal);
+  document.getElementById("auth-cancel-btn")?.addEventListener("click", closeAuthModal);
+  document.getElementById("auth-login-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const uEl = document.getElementById("auth-username-input");
+    const pEl = document.getElementById("auth-password-input");
+    const errEl = document.getElementById("auth-login-error");
+    const submitBtn = document.getElementById("auth-submit-btn");
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Signing in...";
+    }
+    try {
+      const res = await apiFetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: (uEl ? uEl.value : "").trim(),
+          password: pEl ? pEl.value : "",
+        }),
+      });
+      updateAuthUI(res.user);
+      delete state.resources.health;
+      state.dirtyResources.add("health");
+      closeAuthModal();
+      showToast(`Signed in as ${res.user.username} (${res.user.role}).`);
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err.message;
+        errEl.classList.remove("hidden");
+      }
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Sign In";
+      }
+    }
+  });
 
   document.getElementById("upload-form").addEventListener("submit", async (e) => {
     e.preventDefault();

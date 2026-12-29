@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from backend.app.api.dependencies import get_report_service
+from backend.app.api.dependencies import get_report_service, rate_limit_reads
 from backend.app.models.schemas import (
     AuditEventRecord,
     DashboardSummaryResponse,
@@ -17,6 +17,7 @@ router = APIRouter(prefix="/api", tags=["Reports & Audit"])
 @router.get("/reports/{analysis_id}", response_model=ReportResponse)
 def get_report(
     analysis_id: str,
+    _rl: None = Depends(rate_limit_reads),
     service: ReportService = Depends(get_report_service),
 ):
     """Get complete auditable report including requirements, test cases, and approval history."""
@@ -29,6 +30,7 @@ def get_report(
 @router.get("/audit", response_model=list[AuditEventRecord])
 def get_audit_trail(
     limit: int = Query(default=100, ge=1, le=500),
+    _rl: None = Depends(rate_limit_reads),
     service: ReportService = Depends(get_report_service),
 ):
     """Return persistent audit trail events ordered most recent first."""
@@ -37,6 +39,7 @@ def get_audit_trail(
 
 @router.get("/dashboard/summary", response_model=DashboardSummaryResponse)
 def get_dashboard_summary(
+    _rl: None = Depends(rate_limit_reads),
     service: ReportService = Depends(get_report_service),
 ):
     """Return live dashboard KPIs and recent activity from SQLite."""
