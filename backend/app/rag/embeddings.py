@@ -2,8 +2,10 @@
 
 from functools import lru_cache
 import gc
+import json
 import logging
 import math
+from pathlib import Path
 import threading
 from typing import Protocol, Sequence
 
@@ -14,6 +16,36 @@ logger = logging.getLogger(__name__)
 
 class EmbeddingMemoryError(MemoryError):
     """Raised when loading or running the embedding model exceeds available memory."""
+
+
+class EmbeddingServiceError(RuntimeError):
+    """Raised when the configured embedding backend or model weights cannot be initialized."""
+
+
+_ONNX_REQUIRED_FILES = (
+    "config.json",
+    "model.onnx",
+    "special_tokens_map.json",
+    "tokenizer_config.json",
+    "tokenizer.json",
+    "vocab.txt",
+)
+
+
+def is_onnx_model_cached(model_name: str | None = None) -> bool:
+    """Check whether ONNX MiniLM-L6-V2 weight files exist on disk without loading them into RAM."""
+    cfg = get_settings()
+    resolved = model_name or cfg.EMBEDDING_MODEL
+    if resolved not in {"all-MiniLM-L6-v2", "sentence-transformers/all-MiniLM-L6-v2"}:
+        return False
+    try:
+        from chromadb.utils.embedding_functions.onnx_mini_lm_l6_v2 import ONNXMiniLM_L6_V2
+
+        model_dir = Path(ONNXMiniLM_L6_V2.DOWNLOAD_PATH) / ONNXMiniLM_L6_V2.EXTRACTED_FOLDER_NAME
+        return all((model_dir / fname).is_file() for fname in _ONNX_REQUIRED_FILES)
+    except Exception:
+        fallback_dir = Path.home() / ".cache" / "chroma" / "onnx_models" / "all-MiniLM-L6-v2" / "onnx"
+        return all((fallback_dir / fname).is_file() for fname in _ONNX_REQUIRED_FILES)
 
 
 class EmbeddingProvider(Protocol):
@@ -42,8 +74,8 @@ class SentenceTransformerEmbedder:
     """Lazy-loading, memory-bounded embedding provider.
 
     Uses ChromaDB's lightweight ONNX MiniLM-L6-V2 runtime when backend='auto'/'onnx'
-    (saving ~300+ MB vs importing PyTorch) and falls back to CPU SentenceTransformers
-    on demand without loading anything at module import or FastAPI startup.
+    (saving ~300+ MB vs importing PyTorch) without loading anything at module import or FastAPI startup.
+    Never silently falls back to PyTorch when backend is 'onnx' or 'auto'.
     """
 
     def __init__(
@@ -90,7 +122,11 @@ class SentenceTransformerEmbedder:
             if self._model is not None:
                 return "sentence_transformers"
 
-            if self._can_use_onnx():
+            if self.backend in {"auto", "onnx"}:
+                if not self._can_use_onnx():
+                    raise EmbeddingServiceError(
+                        f"ONNX embedding backend does not support model '{self.model_name}'."
+                    )
                 try:
                     from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
@@ -99,15 +135,18 @@ class SentenceTransformerEmbedder:
                     self._active_backend = "onnx"
                     return "onnx"
                 except Exception as exc:
+                    self._onnx_ef = None
+                    gc.collect()
                     if _is_oom_exception(exc):
-                        self._onnx_ef = None
-                        gc.collect()
                         raise EmbeddingMemoryError(
                             "Insufficient memory to load ONNX embedding model."
                         ) from exc
-                    if self.backend == "onnx":
-                        raise RuntimeError(f"ONNX embedding initialization failed: {exc}") from exc
-                    logger.warning("ONNX embedder unavailable (%s); falling back to CPU SentenceTransformer.", exc)
+                    raise EmbeddingServiceError(
+                        f"ONNX embedding model is unavailable: {exc}"
+                    ) from exc
+
+            if self.backend != "sentence_transformers":
+                raise EmbeddingServiceError(f"Unsupported embedding backend '{self.backend}'.")
 
             try:
                 from sentence_transformers import SentenceTransformer
@@ -123,7 +162,9 @@ class SentenceTransformerEmbedder:
                     raise EmbeddingMemoryError(
                         f"Insufficient memory to load embedding model '{self.model_name}'."
                     ) from exc
-                raise
+                raise EmbeddingServiceError(
+                    f"SentenceTransformer embedding backend failed to initialize: {exc}"
+                ) from exc
 
     @property
     def model(self):
@@ -154,13 +195,17 @@ class SentenceTransformerEmbedder:
         except EmbeddingMemoryError:
             self.unload()
             raise
+        except EmbeddingServiceError:
+            self.unload()
+            raise
         except Exception as exc:
             if _is_oom_exception(exc):
                 self.unload()
                 raise EmbeddingMemoryError(
                     "Out of memory while generating document/query embeddings."
                 ) from exc
-            raise
+            self.unload()
+            raise EmbeddingServiceError(f"Embedding generation failed: {exc}") from exc
         finally:
             if self.unload_after_use:
                 self.unload()

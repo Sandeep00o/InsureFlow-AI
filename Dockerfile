@@ -10,7 +10,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && python -c "from pathlib import Path; from chromadb.utils.embedding_functions.onnx_mini_lm_l6_v2 import ONNXMiniLM_L6_V2; ef = ONNXMiniLM_L6_V2(); ef._download_model_if_not_exists(); (Path(ef.DOWNLOAD_PATH) / ef.ARCHIVE_FILENAME).unlink(missing_ok=True)"
 
 COPY backend ./backend
 COPY frontend ./frontend

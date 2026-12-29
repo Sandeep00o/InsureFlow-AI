@@ -11,12 +11,15 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.api import analysis, approvals, auth, documents, evaluation, knowledge, reports, sources
-from backend.app.api.dependencies import get_optional_user
+from backend.app.api.dependencies import get_knowledge_service, get_optional_user, rate_limit_reads
 from backend.app.config import get_settings
-from backend.app.database.database import init_db
-from backend.app.models.schemas import AuthUserSummary, HealthResponse
+from backend.app.database.database import db_session, init_db
+from backend.app.models.schemas import AuthUserSummary, HealthResponse, ReadinessResponse
+from backend.app.rag.embeddings import EmbeddingServiceError, get_embedding_provider, is_onnx_model_cached
 from backend.app.services.auth_service import AuthService, AuthenticatedUser
+from backend.app.services.knowledge_service import KnowledgeService
 from backend.app.services.source_service import SourceService
+from backend.app.services.synthetic_data_service import SYNTHETIC_SCENARIO_DOCS, SyntheticDataService
 
 settings = get_settings()
 logging.basicConfig(
@@ -31,7 +34,7 @@ FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Initialize storage directories, SQLite database, auth configuration, and source registry."""
+    """Initialize storage directories, SQLite database, auth configuration, source registry, and demo data."""
     cfg = get_settings()
     cfg.ensure_directories()
     init_db(cfg.sqlite_path)
@@ -40,6 +43,20 @@ async def lifespan(_: FastAPI):
     auth_svc._signing_secret()
     auth_svc.bootstrap_admin_from_env()
     SourceService(settings=cfg, db_path=cfg.sqlite_path).seed_official_sources()
+    if cfg.AUTO_SEED_DEMO_ON_STARTUP:
+        try:
+            seed_summary = SyntheticDataService(settings=cfg, db_path=cfg.sqlite_path).generate_and_seed()
+            logger.info(
+                "Startup demo seeding completed (%d docs)",
+                len(seed_summary.get("documents", [])),
+            )
+        except Exception as exc:
+            logger.exception("Startup demo seeding failed (service remains up; /ready reflects status): %s", exc)
+    if cfg.ONNX_PRELOAD_ON_STARTUP:
+        try:
+            get_embedding_provider(cfg.EMBEDDING_MODEL)._ensure_loaded()
+        except Exception as exc:
+            logger.warning("ONNX preload on startup skipped/failed cleanly: %s", exc)
     logger.info("InsureFlow AI initialized (env=%s, ai_configured=%s)", cfg.APP_ENV, cfg.is_ai_configured)
     yield
 
@@ -118,6 +135,19 @@ async def safe_oom_exception_handler(request: Request, exc: MemoryError):
     )
 
 
+@app.exception_handler(EmbeddingServiceError)
+async def safe_embedding_exception_handler(request: Request, exc: EmbeddingServiceError):
+    """Return explicit HTTP 503 when ONNX or configured embedding backend cannot initialize."""
+    logger.error("Embedding service unavailable handling %s: %s", request.url.path, exc)
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": str(exc),
+            "code": "embedding_unavailable",
+        },
+    )
+
+
 @app.exception_handler(Exception)
 async def safe_global_exception_handler(_: Request, exc: Exception):
     """Prevent internal tracebacks or secrets from leaking in HTTP responses."""
@@ -130,9 +160,25 @@ async def safe_global_exception_handler(_: Request, exc: Exception):
 
 @app.get("/health", response_model=HealthResponse, tags=["System"])
 def health_check(user: AuthenticatedUser | None = Depends(get_optional_user)):
-    """Return service health, AI readiness, and optional authenticated session summary."""
+    """Lightweight liveness probe (zero ONNX RAM load, zero Chroma or external network calls)."""
     cfg = get_settings()
     ai_ready = cfg.is_ai_configured
+    db_ok = False
+    demo_ok = False
+    try:
+        db_file = Path(cfg.sqlite_path)
+        if db_file.exists():
+            with db_session(cfg.sqlite_path) as conn:
+                conn.execute("SELECT 1").fetchone()
+                db_ok = True
+                row = conn.execute(
+                    "SELECT COUNT(*) FROM knowledge_documents WHERE data_origin = 'synthetic' AND chunk_count > 0"
+                ).fetchone()
+                demo_ok = bool(row and row[0] >= len(SYNTHETIC_SCENARIO_DOCS))
+    except Exception:
+        db_ok = False
+        demo_ok = False
+
     msg = (
         "All subsystems ready."
         if ai_ready
@@ -152,7 +198,70 @@ def health_check(user: AuthenticatedUser | None = Depends(get_optional_user)):
         auth_user=auth_summary,
         public_demo_qa_enabled=cfg.ALLOW_PUBLIC_DEMO_QA,
         docs_enabled=cfg.docs_enabled,
+        database_ready=db_ok,
+        demo_data_ready=demo_ok,
+        onnx_model_cached=is_onnx_model_cached(cfg.EMBEDDING_MODEL),
     )
+
+
+@app.get("/ready", response_model=ReadinessResponse, tags=["System"])
+def readiness_check(
+    _rl: None = Depends(rate_limit_reads),
+    knowledge_svc: KnowledgeService = Depends(get_knowledge_service),
+):
+    """Readiness probe verifying SQLite, official sources, demo knowledge, and Chroma vector counts without loading ONNX."""
+    cfg = knowledge_svc.settings
+    db_ok = False
+    sources_cnt = 0
+    synthetic_cnt = 0
+    chroma_cnt = 0
+    expected_synthetic = len(SYNTHETIC_SCENARIO_DOCS)
+
+    try:
+        with db_session(knowledge_svc.db_path) as conn:
+            conn.execute("SELECT 1").fetchone()
+            db_ok = True
+            sources_cnt = int(conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0])
+            synthetic_cnt = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM knowledge_documents WHERE data_origin = 'synthetic' AND chunk_count > 0"
+                ).fetchone()[0]
+            )
+    except Exception:
+        db_ok = False
+
+    try:
+        for col in knowledge_svc.vector_store.collections.values():
+            chroma_cnt += int(col.count())
+    except Exception:
+        chroma_cnt = 0
+
+    onnx_cached = is_onnx_model_cached(cfg.EMBEDDING_MODEL)
+    embedder = knowledge_svc.vector_store.embedder
+    onnx_loaded = bool(getattr(embedder, "is_loaded", False))
+    ready = db_ok and sources_cnt > 0 and synthetic_cnt >= expected_synthetic and chroma_cnt > 0
+
+    msg = (
+        "Essential database and demo knowledge base are ready."
+        if ready
+        else "Essential database or seeded demo knowledge data is not ready yet."
+    )
+    payload = ReadinessResponse(
+        status="ready" if ready else "not_ready",
+        ready=ready,
+        app_env=cfg.APP_ENV,
+        database_ready=db_ok,
+        official_sources_count=sources_cnt,
+        synthetic_documents_count=synthetic_cnt,
+        chroma_demo_chunks_count=chroma_cnt,
+        onnx_model_cached=onnx_cached,
+        onnx_loaded_in_memory=onnx_loaded,
+        gemini_configured=cfg.is_ai_configured,
+        message=msg,
+    )
+    if not ready:
+        return JSONResponse(status_code=503, content=payload.model_dump())
+    return payload
 
 
 app.include_router(auth.router)

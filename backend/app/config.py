@@ -54,9 +54,11 @@ class Settings(BaseSettings):
     RETRIEVAL_DIVERSIFICATION_ENABLED: bool = True
     RETRIEVAL_MAX_CHUNKS_PER_DOC: int = 2
     EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
-    EMBEDDING_BACKEND: str = "auto"  # auto | onnx | sentence_transformers
+    EMBEDDING_BACKEND: str = "onnx"  # onnx | auto | sentence_transformers (auto never falls back to PyTorch)
     EMBEDDING_BATCH_SIZE: int = 16
     EMBEDDING_UNLOAD_AFTER_USE: bool = False
+    AUTO_SEED_DEMO_ON_STARTUP: bool = True
+    ONNX_PRELOAD_ON_STARTUP: bool = False
 
     # Stage 2 Security, Authentication & Rate-Limiting Settings
     AUTH_SECRET_KEY: str = ""

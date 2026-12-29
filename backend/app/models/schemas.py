@@ -60,6 +60,23 @@ class HealthResponse(BaseModel):
     auth_user: AuthUserSummary | None = None
     public_demo_qa_enabled: bool = True
     docs_enabled: bool = True
+    database_ready: bool = True
+    demo_data_ready: bool = True
+    onnx_model_cached: bool = False
+
+
+class ReadinessResponse(BaseModel):
+    status: str
+    ready: bool
+    app_env: str
+    database_ready: bool
+    official_sources_count: int
+    synthetic_documents_count: int
+    chroma_demo_chunks_count: int
+    onnx_model_cached: bool
+    onnx_loaded_in_memory: bool
+    gemini_configured: bool
+    message: str
 
 
 class ErrorResponse(BaseModel):
