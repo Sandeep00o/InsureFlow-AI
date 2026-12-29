@@ -7,7 +7,7 @@ import logging
 import math
 from pathlib import Path
 import threading
-from typing import Protocol, Sequence
+from typing import Any, Protocol, Sequence
 
 from backend.app.config import get_settings
 
@@ -68,6 +68,88 @@ def _is_oom_exception(exc: BaseException) -> bool:
 def _l2_normalize(vec: Sequence[float]) -> list[float]:
     norm = math.sqrt(sum(float(v) * float(v) for v in vec)) or 1.0
     return [float(v) / norm for v in vec]
+
+
+class _EncodedTokens:
+    """Minimal Encoding container matching ONNXMiniLM_L6_V2._forward expectations."""
+
+    __slots__ = ("ids", "attention_mask")
+
+    def __init__(self, ids: list[int], attention_mask: list[int]) -> None:
+        self.ids = ids
+        self.attention_mask = attention_mask
+
+
+class _CompatibleTokenizerAdapter:
+    """Adapter supporting both tokenizers 0.x and 1.x APIs without enable_truncation."""
+
+    def __init__(self, tokenizer: Any, max_length: int = 256, pad_id: int = 0) -> None:
+        self._tokenizer = tokenizer
+        self.max_length = max_length
+        self.pad_id = pad_id
+
+    def encode(self, text: str) -> _EncodedTokens:
+        enc = self._tokenizer.encode(text)
+        ids = list(enc.ids)
+        mask = list(enc.attention_mask)
+        if len(ids) > self.max_length:
+            # Preserve closing special token (e.g. [SEP]=102) when truncating over-long inputs
+            last_id = ids[-1]
+            ids = ids[: self.max_length - 1] + [last_id]
+            mask = mask[: self.max_length]
+        if len(ids) < self.max_length:
+            pad_needed = self.max_length - len(ids)
+            ids.extend([self.pad_id] * pad_needed)
+            mask.extend([0] * pad_needed)
+        return _EncodedTokens(ids=ids, attention_mask=mask)
+
+
+def _build_compatible_onnx_tokenizer(tokenizer_path: Path, max_length: int = 256) -> Any:
+    """Load tokenizer.json and configure truncation/padding across tokenizers 0.x and 1.x."""
+    import tokenizers as tok_mod
+
+    raw_tok = tok_mod.Tokenizer.from_file(str(tokenizer_path))
+
+    # Legacy tokenizers < 1.0.0 API (currently expected by ChromaDB ONNXMiniLM_L6_V2)
+    if hasattr(raw_tok, "enable_truncation") and hasattr(raw_tok, "enable_padding"):
+        raw_tok.enable_truncation(max_length=max_length)
+        raw_tok.enable_padding(pad_id=0, pad_token="[PAD]", length=max_length)
+        return raw_tok
+
+    # Modern tokenizers >= 1.0.0 API (Truncation/Padding dataclasses + compile())
+    trunc_cls = getattr(tok_mod, "Truncation", None)
+    pad_cls = getattr(tok_mod, "Padding", None)
+    if trunc_cls is not None and hasattr(raw_tok, "truncation"):
+        try:
+            raw_tok.truncation = trunc_cls(max_length=max_length)
+        except (TypeError, AttributeError, ValueError):
+            pass
+    if pad_cls is not None and hasattr(raw_tok, "padding"):
+        try:
+            raw_tok.padding = pad_cls(pad_id=0, pad_token="[PAD]", length=max_length)
+        except (TypeError, AttributeError, ValueError):
+            pass
+
+    target_tok = raw_tok.compile() if hasattr(raw_tok, "compile") else raw_tok
+    return _CompatibleTokenizerAdapter(target_tok, max_length=max_length, pad_id=0)
+
+
+def _prepare_onnx_tokenizer(onnx_ef: Any) -> None:
+    """Attach a version-compatible tokenizer onto ONNXMiniLM_L6_V2 before first forward pass."""
+    download_path = getattr(onnx_ef, "DOWNLOAD_PATH", None)
+    extracted_folder = getattr(onnx_ef, "EXTRACTED_FOLDER_NAME", None)
+    if download_path is None or extracted_folder is None:
+        return
+    if hasattr(onnx_ef, "_download_model_if_not_exists"):
+        onnx_ef._download_model_if_not_exists()
+    tokenizer_path = Path(download_path) / str(extracted_folder) / "tokenizer.json"
+    if not tokenizer_path.is_file():
+        return
+    max_tokens = int(onnx_ef.max_tokens()) if hasattr(onnx_ef, "max_tokens") else 256
+    onnx_ef.__dict__["tokenizer"] = _build_compatible_onnx_tokenizer(
+        tokenizer_path,
+        max_length=max_tokens,
+    )
 
 
 class SentenceTransformerEmbedder:
@@ -131,7 +213,9 @@ class SentenceTransformerEmbedder:
                     from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
                     logger.info("Lazily loading lightweight ONNX MiniLM-L6-V2 embedder (low-memory mode)")
-                    self._onnx_ef = ONNXMiniLM_L6_V2()
+                    onnx_ef = ONNXMiniLM_L6_V2()
+                    _prepare_onnx_tokenizer(onnx_ef)
+                    self._onnx_ef = onnx_ef
                     self._active_backend = "onnx"
                     return "onnx"
                 except Exception as exc:
