@@ -49,6 +49,14 @@
       </header>
 
       <div id="ai-warning-banner" class="alert alert-warning hidden"></div>
+      <div id="section-loading-banner" class="section-loading-bar hidden" role="status" aria-live="polite">
+        <span class="mini-spinner" aria-hidden="true"></span>
+        <span id="section-loading-text">Loading section data...</span>
+      </div>
+      <div id="section-error-banner" class="alert alert-danger section-error-bar hidden" role="alert">
+        <span id="section-error-text"></span>
+        <button type="button" id="section-retry-btn" class="btn btn-secondary btn-sm">Retry</button>
+      </div>
       <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
       <!-- SECTION 1: DASHBOARD -->

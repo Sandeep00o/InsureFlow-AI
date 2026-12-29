@@ -1,11 +1,70 @@
 /* InsureFlow AI Frontend Controller */
 
 const state = {
+  activeSection: "dashboard",
   documents: [],
   analyses: [],
   currentAnalysisId: null,
   currentTestCases: [],
+  loadedSections: new Set(),
+  dirtySections: new Set(),
+  dirtyResources: new Set(),
+  sectionErrors: {},
+  loadingSections: new Set(),
+  resources: {},
+  inflightRequests: new Map(),
+  requestTokens: {},
 };
+
+function nextRequestToken(scope) {
+  const next = (state.requestTokens[scope] || 0) + 1;
+  state.requestTokens[scope] = next;
+  return next;
+}
+
+function isLatestToken(scope, token) {
+  return state.requestTokens[scope] === token;
+}
+
+function setSectionLoading(sectionId, isLoading, label = "Loading section data...") {
+  if (isLoading) state.loadingSections.add(sectionId);
+  else state.loadingSections.delete(sectionId);
+
+  if (sectionId !== state.activeSection) return;
+  const bar = document.getElementById("section-loading-banner");
+  const textEl = document.getElementById("section-loading-text");
+  if (!bar) return;
+  if (isLoading) {
+    if (textEl) textEl.textContent = label;
+    bar.classList.remove("hidden");
+  } else {
+    bar.classList.add("hidden");
+  }
+}
+
+function clearSectionError(sectionId) {
+  delete state.sectionErrors[sectionId];
+  if (sectionId !== state.activeSection) return;
+  const errBar = document.getElementById("section-error-banner");
+  if (errBar) errBar.classList.add("hidden");
+}
+
+function setSectionError(sectionId, message) {
+  state.sectionErrors[sectionId] = message;
+  if (sectionId !== state.activeSection) return;
+  const errBar = document.getElementById("section-error-banner");
+  const errText = document.getElementById("section-error-text");
+  const retryBtn = document.getElementById("section-retry-btn");
+  if (!errBar || !errText) return;
+  errText.textContent = `Unable to load ${sectionId} data: ${message}`;
+  errBar.classList.remove("hidden");
+  if (retryBtn) {
+    retryBtn.onclick = () => {
+      state.dirtySections.add(sectionId);
+      ensureSectionLoaded(sectionId, { force: true });
+    };
+  }
+}
 
 function escapeHtml(value) {
   if (value === null || value === undefined) return "";
@@ -27,13 +86,44 @@ function showToast(message, isError = false) {
 }
 
 async function apiFetch(url, options = {}) {
-  const response = await fetch(url, options);
-  const contentType = response.headers.get("content-type") || "";
-  const data = contentType.includes("application/json") ? await response.json() : null;
-  if (!response.ok) {
-    const msg = (data && data.detail) || `Request failed (${response.status})`;
-    throw new Error(msg);
+  const method = String(options.method || "GET").toUpperCase();
+  const canDedup = method === "GET" && !options.signal && !options.skipDedup;
+  if (canDedup && state.inflightRequests.has(url)) {
+    return state.inflightRequests.get(url);
   }
+
+  const reqPromise = (async () => {
+    const response = await fetch(url, options);
+    const contentType = response.headers.get("content-type") || "";
+    const data = contentType.includes("application/json") ? await response.json() : null;
+    if (!response.ok) {
+      const msg = (data && data.detail) || `Request failed (${response.status})`;
+      throw new Error(msg);
+    }
+    return data;
+  })();
+
+  if (!canDedup) {
+    return reqPromise;
+  }
+
+  state.inflightRequests.set(url, reqPromise);
+  try {
+    return await reqPromise;
+  } finally {
+    if (state.inflightRequests.get(url) === reqPromise) {
+      state.inflightRequests.delete(url);
+    }
+  }
+}
+
+async function fetchResource(key, url, { force = false } = {}) {
+  if (!force && !state.dirtyResources.has(key) && state.resources[key] !== undefined) {
+    return state.resources[key];
+  }
+  const data = await apiFetch(url);
+  state.resources[key] = data;
+  state.dirtyResources.delete(key);
   return data;
 }
 
@@ -60,7 +150,8 @@ function formatDate(iso) {
   return Number.isNaN(d.getTime()) ? escapeHtml(iso) : d.toLocaleString();
 }
 
-function switchSection(sectionId) {
+async function switchSection(sectionId) {
+  state.activeSection = sectionId;
   document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.section === sectionId);
   });
@@ -83,14 +174,126 @@ function switchSection(sectionId) {
   const [title, sub] = titles[sectionId] || ["InsureFlow AI", ""];
   document.getElementById("page-title").textContent = title;
   document.getElementById("page-subtitle").textContent = sub;
+
+  setSectionLoading(sectionId, state.loadingSections.has(sectionId));
+  if (state.sectionErrors[sectionId]) {
+    setSectionError(sectionId, state.sectionErrors[sectionId]);
+  } else {
+    clearSectionError(sectionId);
+  }
+
+  return ensureSectionLoaded(sectionId);
 }
 
-async function loadHealth() {
+async function ensureSectionLoaded(sectionId, { force = false } = {}) {
+  const isDirty = state.dirtySections.has(sectionId);
+  if (!force && !isDirty && state.loadedSections.has(sectionId)) {
+    return;
+  }
+  return loadSectionData(sectionId, { force: force || isDirty });
+}
+
+async function loadSectionData(sectionId, { force = false } = {}) {
+  const labels = {
+    dashboard: "Loading dashboard overview...",
+    documents: "Loading uploaded documents...",
+    analysis: "Loading analysis workspace...",
+    reviews: "Loading recommendation review queue...",
+    reports: "Loading reports and audit options...",
+    sources: "Loading official source registry...",
+    library: "Loading document library...",
+    knowledge: "Loading extracted knowledge...",
+    qa: "Preparing Grounded Q&A workspace...",
+    evaluation: "Loading benchmark evaluation results...",
+    quality: "Loading data quality diagnostics...",
+  };
+  setSectionLoading(sectionId, true, labels[sectionId] || "Loading section data...");
+  clearSectionError(sectionId);
+  try {
+    let ok = true;
+    switch (sectionId) {
+      case "dashboard": {
+        const res = await Promise.all([
+          loadDashboard({ force }),
+          loadDashboardSnapshots({ force }),
+        ]);
+        ok = res.every(Boolean);
+        break;
+      }
+      case "documents":
+        ok = await loadDocuments({ force });
+        break;
+      case "analysis": {
+        const res = await Promise.all([
+          loadDocuments({ force }),
+          loadAnalysesList({ force }),
+        ]);
+        ok = res.every(Boolean);
+        break;
+      }
+      case "reviews":
+        ok = await loadRecommendationsQueue({ force });
+        break;
+      case "reports":
+        ok = await loadAnalysesList({ force });
+        break;
+      case "sources":
+        ok = await loadSources({ force });
+        break;
+      case "library":
+        ok = await loadLibrary({ force });
+        break;
+      case "knowledge":
+        ok = await loadExtractedKnowledge({ force });
+        break;
+      case "evaluation":
+        ok = await loadEvaluation({ force });
+        break;
+      case "quality":
+        ok = await loadDataQuality({ force });
+        break;
+      case "qa": {
+        if (!state.resources.health) {
+          await loadHealth({ force: false });
+        }
+        const lookupVal = document.getElementById("qa-lookup-id-input")?.value.trim();
+        if (lookupVal && document.getElementById("qa-result-card")?.classList.contains("hidden")) {
+          await loadGroundedAnswerById();
+        }
+        ok = true;
+        break;
+      }
+      default:
+        ok = true;
+    }
+    if (ok) {
+      state.loadedSections.add(sectionId);
+      state.dirtySections.delete(sectionId);
+    }
+  } finally {
+    setSectionLoading(sectionId, false);
+  }
+}
+
+async function invalidateAfterMutation({ resources = [], sections = [], reloadActive = true } = {}) {
+  resources.forEach((key) => {
+    delete state.resources[key];
+    state.dirtyResources.add(key);
+  });
+  sections.forEach((sec) => state.dirtySections.add(sec));
+  if (reloadActive && state.dirtySections.has(state.activeSection)) {
+    await ensureSectionLoaded(state.activeSection, { force: true });
+  }
+}
+
+async function loadHealth({ force = false } = {}) {
+  const token = nextRequestToken("health");
   const pill = document.getElementById("health-indicator");
   const banner = document.getElementById("ai-warning-banner");
   const evalLiveBadge = document.getElementById("eval-live-status-badge");
   try {
-    const data = await apiFetch("/health");
+    const data = await fetchResource("health", "/health", { force });
+    if (!isLatestToken("health", token)) return false;
     if (data.ai_configured) {
       pill.textContent = `AI Ready (${data.gemini_model})`;
       pill.className = "health-pill health-ok";
@@ -109,23 +312,29 @@ async function loadHealth() {
         evalLiveBadge.className = "badge badge-warning";
       }
     }
+    return true;
   } catch (err) {
-    pill.textContent = "Backend Unreachable";
-    pill.className = "health-pill health-unknown";
+    if (isLatestToken("health", token)) {
+      pill.textContent = "Backend Unreachable";
+      pill.className = "health-pill health-unknown";
+    }
+    return false;
   }
 }
 
-async function loadDashboardSnapshots() {
+async function loadDashboardSnapshots({ force = false } = {}) {
   const docsEl = document.getElementById("dashboard-docs-snapshot");
   const kbEl = document.getElementById("dashboard-kb-snapshot");
-  if (!docsEl || !kbEl) return;
+  if (!docsEl || !kbEl) return true;
 
+  const token = nextRequestToken("dashboardSnapshots");
   try {
     const [kDocs, dq, evalSum] = await Promise.all([
-      apiFetch("/api/knowledge/documents?limit=5"),
-      apiFetch("/api/data-quality/summary"),
-      apiFetch("/api/evaluation/summary"),
+      fetchResource("knowledgePreview", "/api/knowledge/documents?limit=5", { force }),
+      fetchResource("dataQuality", "/api/data-quality/summary", { force }),
+      fetchResource("evaluationSummary", "/api/evaluation/summary", { force }),
     ]);
+    if (!isLatestToken("dashboardSnapshots", token)) return true;
 
     const items = kDocs.items || [];
     docsEl.innerHTML = items.length
@@ -171,15 +380,21 @@ async function loadDashboardSnapshots() {
         <div class="muted">${escapeHtml(evalSummaryLine)}</div>
       </div>
     `;
+    return true;
   } catch (err) {
+    if (!isLatestToken("dashboardSnapshots", token)) return true;
     docsEl.innerHTML = `<p class="muted">Unable to load document status.</p>`;
     kbEl.innerHTML = `<p class="muted">Unable to load knowledge status.</p>`;
+    setSectionError("dashboard", err.message);
+    return false;
   }
 }
 
-async function loadDashboard() {
+async function loadDashboard({ force = false } = {}) {
+  const token = nextRequestToken("dashboard");
   try {
-    const data = await apiFetch("/api/dashboard/summary");
+    const data = await fetchResource("dashboardSummary", "/api/dashboard/summary", { force });
+    if (!isLatestToken("dashboard", token)) return true;
     document.getElementById("kpi-documents").textContent = data.total_documents;
     document.getElementById("kpi-requirements").textContent = data.requirements_extracted;
     document.getElementById("kpi-pending").textContent = data.pending_approvals;
@@ -188,7 +403,7 @@ async function loadDashboard() {
     const tbody = document.getElementById("dashboard-activity-body");
     if (!data.recent_activity.length) {
       tbody.innerHTML = `<tr><td colspan="5" class="empty-cell">No activity recorded yet.</td></tr>`;
-      return;
+      return true;
     }
     tbody.innerHTML = data.recent_activity
       .map(
@@ -202,14 +417,20 @@ async function loadDashboard() {
       </tr>`
       )
       .join("");
+    return true;
   } catch (err) {
+    if (!isLatestToken("dashboard", token)) return true;
+    setSectionError("dashboard", err.message);
     showToast(err.message, true);
+    return false;
   }
 }
 
-async function loadDocuments() {
+async function loadDocuments({ force = false } = {}) {
+  const token = nextRequestToken("documents");
   try {
-    const data = await apiFetch("/api/documents");
+    const data = await fetchResource("documents", "/api/documents", { force });
+    if (!isLatestToken("documents", token)) return true;
     state.documents = data.documents || [];
     document.getElementById("documents-count-badge").textContent = `${state.documents.length} document(s)`;
 
@@ -219,7 +440,7 @@ async function loadDocuments() {
     if (!state.documents.length) {
       tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No documents uploaded yet.</td></tr>`;
       docSelect.innerHTML = `<option value="">-- Select a document --</option>`;
-      return;
+      return true;
     }
 
     tbody.innerHTML = state.documents
@@ -249,14 +470,20 @@ async function loadDocuments() {
         .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.filename)} (${escapeHtml(d.ingestion_status)})</option>`)
         .join("");
     if (prevDoc) docSelect.value = prevDoc;
+    return true;
   } catch (err) {
+    if (!isLatestToken("documents", token)) return true;
+    setSectionError(state.activeSection, err.message);
     showToast(err.message, true);
+    return false;
   }
 }
 
-async function loadAnalysesList() {
+async function loadAnalysesList({ force = false } = {}) {
+  const token = nextRequestToken("analyses");
   try {
-    const data = await apiFetch("/api/analysis");
+    const data = await fetchResource("analyses", "/api/analysis", { force });
+    if (!isLatestToken("analyses", token)) return true;
     state.analyses = data.analyses || [];
     const options =
       `<option value="">-- Select analysis --</option>` +
@@ -275,8 +502,12 @@ async function loadAnalysesList() {
       histSelect.value = state.currentAnalysisId;
       repSelect.value = state.currentAnalysisId;
     }
+    return true;
   } catch (err) {
+    if (!isLatestToken("analyses", token)) return true;
+    setSectionError(state.activeSection, err.message);
     showToast(err.message, true);
+    return false;
   }
 }
 
@@ -284,7 +515,10 @@ window.ingestDocument = async function (docId) {
   try {
     const res = await apiFetch(`/api/documents/${docId}/ingest`, { method: "POST" });
     showToast(res.message);
-    await refreshAll();
+    await invalidateAfterMutation({
+      resources: ["documents", "dashboardSummary"],
+      sections: ["documents", "analysis", "dashboard"],
+    });
   } catch (err) {
     showToast(err.message, true);
   }
@@ -294,15 +528,19 @@ window.deleteDocument = async function (docId) {
   if (!confirm("Delete this document, its vector chunks, and linked analyses?")) return;
   try {
     await apiFetch(`/api/documents/${docId}`, { method: "DELETE" });
+    state.currentAnalysisId = null;
     showToast("Document deleted.");
-    await refreshAll();
+    await invalidateAfterMutation({
+      resources: ["documents", "analyses", "dashboardSummary"],
+      sections: ["documents", "analysis", "reviews", "reports", "dashboard"],
+    });
   } catch (err) {
     showToast(err.message, true);
   }
 };
 
 window.quickAnalyze = async function (docId) {
-  switchSection("analysis");
+  await switchSection("analysis");
   document.getElementById("analysis-doc-select").value = docId;
   await runAnalysisForDoc(docId);
 };
@@ -324,7 +562,10 @@ async function runAnalysisForDoc(docId) {
     });
     state.currentAnalysisId = analysis.id;
     showToast(`Analysis finished with status: ${analysis.status}`);
-    await refreshAll();
+    await invalidateAfterMutation({
+      resources: ["analyses", "documents", "dashboardSummary"],
+      sections: ["analysis", "reviews", "reports", "dashboard", "documents"],
+    });
     await loadAnalysisDetail(analysis.id);
   } catch (err) {
     showToast(err.message, true);
@@ -336,12 +577,14 @@ async function runAnalysisForDoc(docId) {
 
 async function loadAnalysisDetail(analysisId) {
   if (!analysisId) return;
+  const token = nextRequestToken("analysisDetail");
   state.currentAnalysisId = analysisId;
   try {
     const [analysis, reqs] = await Promise.all([
       apiFetch(`/api/analysis/${analysisId}`),
       apiFetch(`/api/analysis/${analysisId}/requirements`),
     ]);
+    if (!isLatestToken("analysisDetail", token)) return;
 
     document.getElementById("analysis-doc-select").value = analysis.document_id;
     document.getElementById("analysis-status-badge").outerHTML =
@@ -442,12 +685,16 @@ async function runRagSearch() {
   }
 }
 
-async function loadRecommendationsQueue() {
+async function loadRecommendationsQueue({ force = false } = {}) {
+  const token = nextRequestToken("reviews");
   const filter = document.getElementById("review-filter-select").value;
   const container = document.getElementById("recommendations-list");
   try {
     const url = filter ? `/api/recommendations?status=${encodeURIComponent(filter)}` : "/api/recommendations";
-    const data = await apiFetch(url);
+    const data = force
+      ? await apiFetch(url, { skipDedup: false })
+      : await apiFetch(url);
+    if (!isLatestToken("reviews", token)) return true;
     const recs = data.recommendations || [];
     if (!recs.length) {
       container.innerHTML = `<p class="muted">No recommendations match this filter.</p>`;
@@ -488,8 +735,12 @@ async function loadRecommendationsQueue() {
         </div>`;
       })
       .join("");
+    return true;
   } catch (err) {
+    if (!isLatestToken("reviews", token)) return true;
+    setSectionError(state.activeSection, err.message);
     showToast(err.message, true);
+    return false;
   }
 }
 
@@ -504,7 +755,10 @@ window.decideRecommendation = async function (recId, action) {
       body: JSON.stringify({ reviewer, notes }),
     });
     showToast(res.message);
-    await refreshAll();
+    await invalidateAfterMutation({
+      resources: ["dashboardSummary"],
+      sections: ["reviews", "reports", "dashboard"],
+    });
   } catch (err) {
     showToast(err.message, true);
   }
@@ -546,8 +800,10 @@ async function loadReport(analysisId) {
     showToast("Select an analysis to load its report.", true);
     return;
   }
+  const token = nextRequestToken("report");
   try {
     const report = await apiFetch(`/api/reports/${analysisId}`);
+    if (!isLatestToken("report", token)) return;
     const s = report.summary || {};
     const summaryGrid = document.getElementById("report-summary-grid");
     summaryGrid.classList.remove("hidden");
@@ -600,9 +856,11 @@ async function loadReport(analysisId) {
   }
 }
 
-async function loadSources() {
+async function loadSources({ force = false } = {}) {
+  const token = nextRequestToken("sources");
   try {
-    const data = await apiFetch("/api/sources");
+    const data = await fetchResource("sources", "/api/sources", { force });
+    if (!isLatestToken("sources", token)) return true;
     const sources = data.sources || [];
     document.getElementById("sources-count-badge").textContent = `${sources.length} sources`;
     const tbody = document.getElementById("sources-table-body");
@@ -610,7 +868,7 @@ async function loadSources() {
 
     if (!sources.length) {
       tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No sources registered.</td></tr>`;
-      return;
+      return true;
     }
 
     tbody.innerHTML = sources
@@ -638,8 +896,12 @@ async function loadSources() {
       .map((s) => `<option value="${escapeHtml(s.source_id)}">${escapeHtml(s.source_name)}</option>`)
       .join("");
     if (prev) manualSelect.value = prev;
+    return true;
   } catch (err) {
+    if (!isLatestToken("sources", token)) return true;
+    setSectionError(state.activeSection, err.message);
     showToast(err.message, true);
+    return false;
   }
 }
 
@@ -647,7 +909,10 @@ window.discoverSource = async function (sourceId) {
   try {
     const res = await apiFetch(`/api/sources/${sourceId}/discover`, { method: "POST" });
     showToast(`Discovered ${res.candidates.length} candidate links.`);
-    await refreshAll();
+    await invalidateAfterMutation({
+      resources: ["sources", "dashboardSummary", "dataQuality"],
+      sections: ["sources", "quality", "dashboard"],
+    });
   } catch (err) {
     showToast(err.message, true);
   }
@@ -658,13 +923,17 @@ window.syncSource = async function (sourceId) {
   try {
     const res = await apiFetch(`/api/sources/${sourceId}/sync?max_documents=2`, { method: "POST" });
     showToast(`Sync complete: ${res.acquired_count} acquired, ${res.skipped_count} skipped, ${res.error_count} errors.`);
-    await refreshAll();
+    await invalidateAfterMutation({
+      resources: ["sources", "knowledgePreview", "dashboardSummary", "dataQuality"],
+      sections: ["sources", "library", "quality", "dashboard"],
+    });
   } catch (err) {
     showToast(err.message, true);
   }
 };
 
 async function loadLibrary() {
+  const token = nextRequestToken("library");
   const search = document.getElementById("lib-search-input").value.trim();
   const origin = document.getElementById("lib-origin-filter").value;
   const dtype = document.getElementById("lib-type-filter").value;
@@ -675,11 +944,12 @@ async function loadLibrary() {
 
   try {
     const data = await apiFetch(`/api/knowledge/documents?${params.toString()}`);
+    if (!isLatestToken("library", token)) return true;
     const docs = data.items || [];
     const tbody = document.getElementById("library-table-body");
     if (!docs.length) {
       tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No knowledge documents match this filter.</td></tr>`;
-      return;
+      return true;
     }
     tbody.innerHTML = docs
       .map(
@@ -718,8 +988,12 @@ async function loadLibrary() {
       </tr>`
       )
       .join("");
+    return true;
   } catch (err) {
+    if (!isLatestToken("library", token)) return true;
+    setSectionError(state.activeSection, err.message);
     showToast(err.message, true);
+    return false;
   }
 }
 
@@ -729,7 +1003,10 @@ window.processKnowledgeDoc = async function (docId, withLlm) {
       method: "POST",
     });
     showToast(`Document ${res.processing_status} (${res.chunk_count} chunks in ${res.rag_collection}).`);
-    await refreshAll();
+    await invalidateAfterMutation({
+      resources: ["knowledgePreview", "dashboardSummary", "dataQuality"],
+      sections: ["library", "knowledge", "quality", "dashboard"],
+    });
   } catch (err) {
     showToast(err.message, true);
   }
@@ -748,7 +1025,10 @@ window.verifyKnowledgeItem = async function (recordId, recordType, decision) {
       }),
     });
     showToast(`Marked ${recordType} as ${decision}.`);
-    await Promise.all([loadLibrary(), loadExtractedKnowledge(), loadDataQuality()]);
+    await invalidateAfterMutation({
+      resources: ["knowledgePreview", "dashboardSummary", "dataQuality"],
+      sections: ["library", "knowledge", "quality", "dashboard"],
+    });
   } catch (err) {
     showToast(err.message, true);
   }
@@ -805,6 +1085,7 @@ async function runKnowledgeRagSearch() {
 }
 
 async function loadExtractedKnowledge() {
+  const token = nextRequestToken("knowledge");
   const kind = document.getElementById("knowledge-kind-select").value;
   const origin = document.getElementById("knowledge-origin-select").value;
   const container = document.getElementById("knowledge-records-container");
@@ -814,10 +1095,11 @@ async function loadExtractedKnowledge() {
   try {
     const url = kind === "conflicts" ? "/api/knowledge/conflicts" : `/api/knowledge/${kind}?${params.toString()}`;
     const data = await apiFetch(url);
+    if (!isLatestToken("knowledge", token)) return true;
     const items = data.items || [];
     if (!items.length) {
       container.innerHTML = `<p class="muted">No ${escapeHtml(kind)} records available.</p>`;
-      return;
+      return true;
     }
 
     if (kind === "conflicts") {
@@ -835,7 +1117,7 @@ async function loadExtractedKnowledge() {
         </div>`
         )
         .join("");
-      return;
+      return true;
     }
 
     const verifyTypeMap = {
@@ -871,14 +1153,26 @@ async function loadExtractedKnowledge() {
         </div>`;
       })
       .join("");
+    return true;
   } catch (err) {
+    if (!isLatestToken("knowledge", token)) return true;
+    setSectionError(state.activeSection, err.message);
     showToast(err.message, true);
+    return false;
   }
 }
 
-async function loadEvaluation() {
+async function loadEvaluation({ force = false } = {}) {
+  const token = nextRequestToken("evaluation");
   try {
-    const summary = await apiFetch("/api/evaluation/summary");
+    const cat = document.getElementById("eval-category-filter").value;
+    const params = new URLSearchParams({ limit: "100" });
+    if (cat) params.set("category", cat);
+    const [summary, res] = await Promise.all([
+      fetchResource("evaluationSummary", "/api/evaluation/summary", { force }),
+      apiFetch(`/api/evaluation/results?${params.toString()}`),
+    ]);
+    if (!isLatestToken("evaluation", token)) return true;
     document.getElementById("eval-total").textContent = summary.dataset_cases;
     if (summary.has_runs && summary.latest_run) {
       const m = summary.latest_run.metrics;
@@ -910,14 +1204,10 @@ async function loadEvaluation() {
       if (barsEl) barsEl.innerHTML = `<p class="muted">Click "Run Evaluation Suite" to compute live 52-case retrieval metrics.</p>`;
     }
 
-    const cat = document.getElementById("eval-category-filter").value;
-    const params = new URLSearchParams({ limit: "100" });
-    if (cat) params.set("category", cat);
-    const res = await apiFetch(`/api/evaluation/results?${params.toString()}`);
     const tbody = document.getElementById("eval-results-body");
     if (!res.items.length) {
       tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No evaluation runs recorded yet. Click "Run Evaluation Suite".</td></tr>`;
-      return;
+      return true;
     }
     tbody.innerHTML = res.items
       .map(
@@ -932,14 +1222,20 @@ async function loadEvaluation() {
       </tr>`
       )
       .join("");
+    return true;
   } catch (err) {
+    if (!isLatestToken("evaluation", token)) return true;
+    setSectionError(state.activeSection, err.message);
     showToast(err.message, true);
+    return false;
   }
 }
 
-async function loadDataQuality() {
+async function loadDataQuality({ force = false } = {}) {
+  const token = nextRequestToken("quality");
   try {
-    const dq = await apiFetch("/api/data-quality/summary");
+    const dq = await fetchResource("dataQuality", "/api/data-quality/summary", { force });
+    if (!isLatestToken("quality", token)) return true;
     document.getElementById("dq-real-synth").textContent = `${dq.real_official_documents} / ${dq.synthetic_documents}`;
     document.getElementById("dq-duplicates").textContent = dq.duplicate_documents_detected;
     document.getElementById("dq-failed-jobs").textContent = `${dq.failed_downloads} / ${dq.failed_extraction_jobs}`;
@@ -961,13 +1257,18 @@ async function loadDataQuality() {
     confEl.innerHTML = dq.conflicts.length
       ? dq.conflicts.map((c) => `<div class="timeline-item">${statusBadge(c.conflict_type)} <strong>${escapeHtml(c.summary)}</strong><div class="muted">${escapeHtml(c.evidence_a)} vs ${escapeHtml(c.evidence_b)}</div></div>`).join("")
       : `<p class="muted">No conflicts detected.</p>`;
+    return true;
   } catch (err) {
+    if (!isLatestToken("quality", token)) return true;
+    setSectionError(state.activeSection, err.message);
     showToast(err.message, true);
+    return false;
   }
 }
 
 async function runGroundedQA(e) {
   e.preventDefault();
+  const token = nextRequestToken("qa");
   const btn = document.getElementById("qa-submit-btn");
   const loadingEl = document.getElementById("qa-loading-state");
   const errorEl = document.getElementById("qa-error-state");
@@ -996,11 +1297,13 @@ async function runGroundedQA(e) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+    if (!isLatestToken("qa", token)) return;
     const lookupInput = document.getElementById("qa-lookup-id-input");
     if (lookupInput && ans.answer_id) lookupInput.value = ans.answer_id;
     renderGroundedAnswer(ans);
     showToast(`Grounded answer status: ${ans.overall_status}`);
   } catch (err) {
+    if (!isLatestToken("qa", token)) return;
     if (errorEl) {
       errorEl.textContent = `Grounded Q&A Error: ${err.message}`;
       errorEl.classList.remove("hidden");
@@ -1008,9 +1311,11 @@ async function runGroundedQA(e) {
     if (resultCard) resultCard.classList.add("hidden");
     showToast(err.message, true);
   } finally {
-    if (loadingEl) loadingEl.classList.add("hidden");
-    btn.disabled = false;
-    btn.textContent = "Ask Grounded AI";
+    if (isLatestToken("qa", token)) {
+      if (loadingEl) loadingEl.classList.add("hidden");
+      btn.disabled = false;
+      btn.textContent = "Ask Grounded AI";
+    }
   }
 }
 
@@ -1022,12 +1327,15 @@ async function loadGroundedAnswerById() {
     showToast("Enter a persisted Answer ID (UUID).", true);
     return;
   }
+  const token = nextRequestToken("qa");
   if (errorEl) errorEl.classList.add("hidden");
   try {
     const ans = await apiFetch(`/api/knowledge/answers/${encodeURIComponent(answerId)}`);
+    if (!isLatestToken("qa", token)) return;
     renderGroundedAnswer(ans);
     showToast(`Loaded persisted answer (${ans.overall_status}).`);
   } catch (err) {
+    if (!isLatestToken("qa", token)) return;
     if (errorEl) {
       errorEl.textContent = `Lookup Error: ${err.message}`;
       errorEl.classList.remove("hidden");
@@ -1179,21 +1487,57 @@ function renderGroundedAnswer(ans) {
     .join("");
 }
 
-async function refreshAll() {
-  // Load evaluation first to avoid concurrent cold-start Chroma client contention
+async function initializeApp() {
   await loadHealth();
-  await loadEvaluation();
-  await Promise.all([
-    loadDashboard(),
-    loadDashboardSnapshots(),
-    loadDocuments(),
-    loadAnalysesList(),
-    loadRecommendationsQueue(),
-    loadSources(),
-    loadLibrary(),
-    loadExtractedKnowledge(),
-    loadDataQuality(),
-  ]);
+  await ensureSectionLoaded(state.activeSection || "dashboard");
+}
+
+async function refreshAll() {
+  const btn = document.getElementById("refresh-all-btn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Refreshing...";
+  }
+  try {
+    state.resources = {};
+    state.dirtyResources.clear();
+    const allSections = [
+      "dashboard",
+      "documents",
+      "analysis",
+      "reviews",
+      "reports",
+      "sources",
+      "library",
+      "knowledge",
+      "evaluation",
+      "quality",
+    ];
+    allSections.forEach((sec) => state.dirtySections.add(sec));
+
+    await loadHealth({ force: true });
+    // Refresh active section immediately, then refresh remaining sections in bounded waves (<=3 parallel)
+    const active = state.activeSection || "dashboard";
+    await ensureSectionLoaded(active, { force: true });
+
+    const remaining = allSections.filter((sec) => sec !== active);
+    const waveSize = 3;
+    for (let i = 0; i < remaining.length; i += waveSize) {
+      const batch = remaining.slice(i, i + waveSize);
+      await Promise.all(batch.map((sec) => loadSectionData(sec, { force: false })));
+      batch.forEach((sec) => {
+        if (!state.sectionErrors[sec]) {
+          state.loadedSections.add(sec);
+          state.dirtySections.delete(sec);
+        }
+      });
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Refresh Data";
+    }
+  }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -1219,7 +1563,10 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       showToast(`Uploaded '${doc.filename}' (${doc.page_count} pages).`);
       input.value = "";
-      await refreshAll();
+      await invalidateAfterMutation({
+        resources: ["documents", "dashboardSummary"],
+        sections: ["documents", "analysis", "dashboard"],
+      });
     } catch (err) {
       showToast(err.message, true);
     } finally {
@@ -1324,7 +1671,10 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       showToast(`Document ${res.status}: ${res.filename || ""}`);
       e.target.reset();
-      await refreshAll();
+      await invalidateAfterMutation({
+        resources: ["sources", "knowledgePreview", "dashboardSummary", "dataQuality"],
+        sections: ["sources", "library", "quality", "dashboard"],
+      });
     } catch (err) {
       showToast(err.message, true);
     }
@@ -1334,13 +1684,16 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("krag-search-btn").addEventListener("click", runKnowledgeRagSearch);
   document.getElementById("load-knowledge-btn").addEventListener("click", loadExtractedKnowledge);
   document.getElementById("knowledge-kind-select").addEventListener("change", loadExtractedKnowledge);
-  document.getElementById("eval-category-filter").addEventListener("change", loadEvaluation);
+  document.getElementById("eval-category-filter").addEventListener("change", () => loadEvaluation({ force: false }));
 
   document.getElementById("seed-synthetic-btn").addEventListener("click", async () => {
     try {
       const res = await apiFetch("/api/knowledge/synthetic/seed", { method: "POST" });
       showToast(`Seeded ${res.documents.length} synthetic benchmark docs.`);
-      await refreshAll();
+      await invalidateAfterMutation({
+        resources: ["knowledgePreview", "dashboardSummary", "dataQuality", "evaluationSummary"],
+        sections: ["evaluation", "library", "knowledge", "quality", "dashboard"],
+      });
     } catch (err) {
       showToast(err.message, true);
     }
@@ -1350,11 +1703,14 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const res = await apiFetch("/api/evaluation/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ top_k: 3 }) });
       showToast(`Evaluation complete: ${res.metrics.passed_cases}/${res.metrics.total_cases} passed.`);
-      await refreshAll();
+      await invalidateAfterMutation({
+        resources: ["evaluationSummary", "dashboardSummary"],
+        sections: ["evaluation", "dashboard"],
+      });
     } catch (err) {
       showToast(err.message, true);
     }
   });
 
-  refreshAll();
+  initializeApp();
 });
