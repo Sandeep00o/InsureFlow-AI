@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>InsureFlow AI — Agentic Insurance Requirements Analysis</title>
-  <link rel="stylesheet" href="/static/css/style.css" />
+  <link rel="stylesheet" href="/static/css/style.css?v=stage2-auth" />
 </head>
 <body>
   <div class="app-shell">
@@ -45,6 +45,10 @@
           <p id="page-subtitle" class="subtitle">Enterprise LangGraph &amp; RAG Insurance Requirements Workspace</p>
         </div>
         <div class="top-actions">
+          <div class="header-auth-controls">
+            <span id="header-auth-status" class="badge badge-neutral">Public Demo</span>
+            <button type="button" id="header-auth-btn" class="btn btn-secondary">Sign In</button>
+          </div>
           <button type="button" id="quick-open-qa-btn" class="btn btn-primary" onclick="switchSection('qa')">Ask Grounded Q&amp;A</button>
           <button type="button" id="refresh-all-btn" class="btn btn-secondary">Refresh Data</button>
         </div>
@@ -795,6 +799,6 @@
     </div>
   </div>
 
-  <script src="/static/js/app.js"></script>
+  <script src="/static/js/app.js?v=stage2-auth"></script>
 </body>
 </html>

@@ -294,6 +294,8 @@ function updateAuthUI(user) {
   state.currentUser = user || null;
   const pill = document.getElementById("auth-session-pill");
   const toggleBtn = document.getElementById("auth-toggle-btn");
+  const headerStatus = document.getElementById("header-auth-status");
+  const headerBtn = document.getElementById("header-auth-btn");
   const reviewerInput = document.getElementById("reviewer-name-input");
 
   if (user && user.username) {
@@ -302,6 +304,11 @@ function updateAuthUI(user) {
       pill.className = "health-pill health-ok";
     }
     if (toggleBtn) toggleBtn.textContent = "Sign Out";
+    if (headerStatus) {
+      headerStatus.textContent = `${user.username} (${user.role})`;
+      headerStatus.className = "badge badge-success";
+    }
+    if (headerBtn) headerBtn.textContent = "Sign Out";
     if (reviewerInput) {
       reviewerInput.value = user.username;
       reviewerInput.readOnly = true;
@@ -313,6 +320,11 @@ function updateAuthUI(user) {
       pill.className = "health-pill health-unknown";
     }
     if (toggleBtn) toggleBtn.textContent = "Reviewer / Admin Sign In";
+    if (headerStatus) {
+      headerStatus.textContent = "Public Demo";
+      headerStatus.className = "badge badge-neutral";
+    }
+    if (headerBtn) headerBtn.textContent = "Sign In";
     if (reviewerInput) {
       reviewerInput.readOnly = false;
       reviewerInput.title = "";
@@ -1622,21 +1634,30 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("refresh-all-btn").addEventListener("click", refreshAll);
 
-  const authToggleBtn = document.getElementById("auth-toggle-btn");
-  if (authToggleBtn) {
-    authToggleBtn.addEventListener("click", () => {
-      if (state.currentUser) handleLogout();
-      else openAuthModal();
-    });
-  }
+  const handleAuthAction = () => {
+    if (state.currentUser) handleLogout();
+    else openAuthModal();
+  };
+  document.getElementById("auth-toggle-btn")?.addEventListener("click", handleAuthAction);
+  document.getElementById("header-auth-btn")?.addEventListener("click", handleAuthAction);
   document.getElementById("auth-modal-close-btn")?.addEventListener("click", closeAuthModal);
   document.getElementById("auth-cancel-btn")?.addEventListener("click", closeAuthModal);
+  document.getElementById("auth-modal")?.addEventListener("click", (ev) => {
+    if (ev.target && ev.target.id === "auth-modal") closeAuthModal();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeAuthModal();
+  });
   document.getElementById("auth-login-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const uEl = document.getElementById("auth-username-input");
     const pEl = document.getElementById("auth-password-input");
     const errEl = document.getElementById("auth-login-error");
     const submitBtn = document.getElementById("auth-submit-btn");
+    if (errEl) {
+      errEl.classList.add("hidden");
+      errEl.textContent = "";
+    }
     if (submitBtn) {
       submitBtn.disabled = true;
       submitBtn.textContent = "Signing in...";

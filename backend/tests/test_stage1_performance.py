@@ -78,9 +78,17 @@ function makeEl(id, extra = {}) {
 const elements = new Map();
 function getEl(id) {
   if (!elements.has(id)) {
-    const extra = id === "section-error-banner" || id === "section-loading-banner" || id === "ai-warning-banner" || id === "qa-result-card" || id === "qa-error-state" || id === "qa-loading-state"
-      ? { classes: ["hidden"] }
-      : {};
+    const hiddenByDefault = new Set([
+      "section-error-banner",
+      "section-loading-banner",
+      "ai-warning-banner",
+      "qa-result-card",
+      "qa-error-state",
+      "qa-loading-state",
+      "auth-modal",
+      "auth-login-error",
+    ]);
+    const extra = hiddenByDefault.has(id) ? { classes: ["hidden"] } : {};
     elements.set(id, makeEl(id, extra));
   }
   return elements.get(id);
@@ -139,7 +147,7 @@ function defaultPayload(url) {
 
 async function mockFetch(url, options = {}) {
   const method = String((options && options.method) || "GET").toUpperCase();
-  fetchCalls.push({ url, method });
+  fetchCalls.push({ url, method, credentials: options ? options.credentials : undefined });
   if (customFetchHandler) {
     const res = await customFetchHandler(url, options);
     if (res) return res;

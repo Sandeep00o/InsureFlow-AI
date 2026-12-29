@@ -319,3 +319,158 @@ def test_security_headers_cors_production_secret_guard_and_bootstrap(tmp_path, m
     app_js = (REPO_ROOT / "frontend" / "js" / "app.js").read_text(encoding="utf-8")
     assert "localStorage" not in app_js
     assert "sessionStorage" not in app_js
+
+
+def test_frontend_header_signin_control_login_logout_and_public_qa():
+    """Verify visible header Sign In control, modal login/logout, HttpOnly credentials, and public Q&A without login."""
+    from backend.tests.test_stage1_performance import _run_frontend_harness
+
+    html = (REPO_ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    css = (REPO_ROOT / "frontend" / "css" / "style.css").read_text(encoding="utf-8")
+
+    # Visible header controls alongside Refresh Data and non-duplicated modal CSS
+    assert 'id="header-auth-status"' in html
+    assert 'id="header-auth-btn"' in html
+    assert 'id="refresh-all-btn"' in html
+    assert 'id="auth-modal"' in html
+    assert css.count(".modal-backdrop {") == 1
+    assert ".header-auth-controls {" in css
+
+    out = _run_frontend_harness(
+        """
+        // 1. Initial public state before any login
+        const initialHeaderStatus = getEl("header-auth-status").textContent;
+        const initialHeaderBtn = getEl("header-auth-btn").textContent;
+        const initialSidebarPill = getEl("auth-session-pill").textContent;
+        const modalInitiallyHidden = getEl("auth-modal").classList.contains("hidden");
+
+        // 2. Public Grounded Q&A works without logging in
+        customFetchHandler = async (url, options) => {
+          if (url === "/api/knowledge/answer") {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => "application/json" },
+              json: async () => ({
+                answer_id: "ans-demo-1",
+                question: "What is the waiting period for cataract?",
+                answer_summary: "24 months waiting period applies.",
+                claims: [],
+                supporting_evidence: [],
+                missing_information: [],
+                conflicting_evidence: [],
+                related_documents: [],
+                limitations: [],
+                overall_status: "grounded",
+                execution_log: [],
+              }),
+            };
+          }
+          if (url === "/api/auth/login") {
+            const parsed = JSON.parse(options.body || "{}");
+            if (parsed.username === "admin1" && parsed.password === "Secret#123") {
+              return {
+                ok: true,
+                status: 200,
+                headers: { get: () => "application/json" },
+                json: async () => ({
+                  authenticated: true,
+                  user: { user_id: "u-1", username: "admin1", role: "admin" },
+                  expires_in_seconds: 3600,
+                }),
+              };
+            }
+            return {
+              ok: false,
+              status: 401,
+              headers: { get: () => "application/json" },
+              json: async () => ({ detail: "Invalid username or password." }),
+            };
+          }
+          if (url === "/api/auth/logout") {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => "application/json" },
+              json: async () => ({ authenticated: false, logged_out: true }),
+            };
+          }
+          return null;
+        };
+
+        getEl("qa-question-input").value = "What is the waiting period for cataract?";
+        await runGroundedQA({ preventDefault: () => {} });
+        const qaStatusRendered = getEl("qa-result-question").textContent;
+
+        // 3. Click header Sign In button -> opens existing auth modal
+        getEl("header-auth-btn").dispatchEvent({ type: "click" });
+        const modalOpened = !getEl("auth-modal").classList.contains("hidden");
+
+        // 4. Submit login form -> calls POST /api/auth/login with credentials: "same-origin"
+        getEl("auth-username-input").value = "admin1";
+        getEl("auth-password-input").value = "Secret#123";
+        const submitEv = { preventDefault: () => {} };
+        const submitPromise = (getEl("auth-login-form").listeners["submit"] || []).map((fn) => fn(submitEv));
+        await Promise.all(submitPromise);
+
+        const loginCall = fetchCalls.find((c) => c.url === "/api/auth/login");
+        const headerStatusAfterLogin = getEl("header-auth-status").textContent;
+        const headerBtnAfterLogin = getEl("header-auth-btn").textContent;
+        const sidebarPillAfterLogin = getEl("auth-session-pill").textContent;
+        const sidebarBtnAfterLogin = getEl("auth-toggle-btn").textContent;
+        const modalClosedAfterLogin = getEl("auth-modal").classList.contains("hidden");
+        const passwordCleared = getEl("auth-password-input").value === "";
+        const reviewerLockedValue = getEl("reviewer-name-input").value;
+
+        // 5. Click Sign Out -> calls POST /api/auth/logout and resets UI cleanly
+        getEl("header-auth-btn").dispatchEvent({ type: "click" });
+        await __flushMicrotasks();
+        const logoutCall = fetchCalls.find((c) => c.url === "/api/auth/logout");
+        const headerStatusAfterLogout = getEl("header-auth-status").textContent;
+        const headerBtnAfterLogout = getEl("header-auth-btn").textContent;
+        const sidebarPillAfterLogout = getEl("auth-session-pill").textContent;
+
+        return {
+          initialHeaderStatus,
+          initialHeaderBtn,
+          initialSidebarPill,
+          modalInitiallyHidden,
+          qaStatusRendered,
+          modalOpened,
+          loginCall,
+          headerStatusAfterLogin,
+          headerBtnAfterLogin,
+          sidebarPillAfterLogin,
+          sidebarBtnAfterLogin,
+          modalClosedAfterLogin,
+          passwordCleared,
+          reviewerLockedValue,
+          logoutCall,
+          headerStatusAfterLogout,
+          headerBtnAfterLogout,
+          sidebarPillAfterLogout,
+        };
+        """
+    )
+
+    assert out["initialHeaderStatus"] == "Public Demo"
+    assert out["initialHeaderBtn"] == "Sign In"
+    assert "Public Demo" in out["initialSidebarPill"]
+    assert out["modalInitiallyHidden"] is True
+    assert out["qaStatusRendered"] == "What is the waiting period for cataract?"
+    assert out["modalOpened"] is True
+    assert out["loginCall"]["method"] == "POST"
+    assert out["loginCall"]["credentials"] == "same-origin"
+    assert out["headerStatusAfterLogin"] == "admin1 (admin)"
+    assert out["headerBtnAfterLogin"] == "Sign Out"
+    assert out["sidebarPillAfterLogin"] == "Signed in: admin1 (admin)"
+    assert out["sidebarBtnAfterLogin"] == "Sign Out"
+    assert out["modalClosedAfterLogin"] is True
+    assert out["passwordCleared"] is True
+    assert out["reviewerLockedValue"] == "admin1"
+    assert out["logoutCall"]["method"] == "POST"
+    assert out["logoutCall"]["credentials"] == "same-origin"
+    assert out["headerStatusAfterLogout"] == "Public Demo"
+    assert out["headerBtnAfterLogout"] == "Sign In"
+    assert "Public Demo" in out["sidebarPillAfterLogout"]
+
